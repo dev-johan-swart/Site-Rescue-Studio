@@ -228,7 +228,11 @@ class OvertureAuditTests(unittest.TestCase):
         for name, website in examples:
             result = assess_feature(feature(name, website))
             self.assertFalse(result["eligible"], name)
-            self.assertTrue(result["excluded_chain_or_locator"], name)
+            if name == "UFO Protea Glen":
+                # This URL is excluded at host validation before chain classification.
+                self.assertEqual(result["hosts"], [])
+            else:
+                self.assertTrue(result["excluded_chain_or_locator"], name)
 
     def test_excludes_medical_directory_websites_as_non_business_sites(self):
         item = feature("Dr Example", "https://www.medpages.info/sf/index.php")
