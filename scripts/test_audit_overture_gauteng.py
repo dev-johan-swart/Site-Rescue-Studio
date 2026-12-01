@@ -178,6 +178,42 @@ class OvertureAuditTests(unittest.TestCase):
             self.assertFalse(result["eligible"], name)
             self.assertTrue(result["excluded_chain_or_locator"], name)
 
+    def test_excludes_observed_financial_retail_and_service_chain_candidates(self):
+        examples = [
+            ("iMasFinance Carletonville", "https://www.imasfinance.co.za/"),
+            ("TymeBank Kiosk PNP", "https://www.tymebank.co.za/"),
+            ("Multiserv Carletonville", "https://multiserv.co.za/"),
+            ("OK Furniture Carletonville", "https://www.okfurniture.co.za/"),
+            ("Lewis Carletonville", "https://lewisstores.co.za/"),
+            ("AVBOB Funeral Service", "https://www.avbob.co.za/our-branches/branch-details"),
+            ("Rawson Properties Carletonville", "https://rawson.co.za/offices/"),
+            ("Nashua Carletonville", "https://location.nashua.co.za/gauteng/carletonville"),
+            ("Caltex Hanro Service Station", "https://caltex.co.za/"),
+            ("The Courier Guy Carletonville", "https://thecourierguy.co.za/"),
+            ("Ampath Carletonville Care Centre", "https://www.ampath.co.za/"),
+            ("Skipper Bar Carletonville", "https://www.skipperbar.co.za/"),
+            ("Fair Price Carletonville", "https://www.fairprice.co.za/"),
+            ("Astron Energy Carletonville", "https://www.astronenergy.co.za/"),
+            ("BMG Carletonville", "https://bmgworld.net/"),
+        ]
+        for name, website in examples:
+            result = assess_feature(feature(name, website))
+            self.assertFalse(result["eligible"], name)
+            self.assertTrue(result["excluded_chain_or_locator"], name)
+
+    def test_excludes_generic_branch_and_location_hosts_and_paths(self):
+        examples = [
+            ("Independent Branch", "https://location.example.co.za/pretoria"),
+            ("Independent Branch", "https://branch.example.co.za/pretoria"),
+            ("Independent Branch", "https://example.co.za/our-branches/pretoria"),
+            ("Independent Branch", "https://example.co.za/branch-details?id=123"),
+            ("Independent Branch", "https://example.co.za/offices/pretoria"),
+        ]
+        for name, website in examples:
+            result = assess_feature(feature(name, website))
+            self.assertFalse(result["eligible"], website)
+            self.assertTrue(result["excluded_chain_or_locator"], website)
+
     def test_excludes_store_and_branch_subdomains_even_when_brand_name_varies(self):
         examples = [
             ("Independent Salon Profile", "https://stores.example.co.za/johannesburg/branch-1"),
