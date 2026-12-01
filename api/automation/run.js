@@ -777,7 +777,7 @@ module.exports = async function handler(req, res) {
           ? "TLS_CERTIFICATE_ERROR"
           : /\[malformed_hostname\]|\[invalid_url\]|invalid (website|url)|invalid url/.test(lower)
           ? "INVALID_URL"
-          : /\[blocked_hostname\]|\[blocked_private_or_reserved_address\]/.test(lower)
+          : /safety_rejected|\[blocked_hostname\]|\[blocked_private_or_reserved_address\]/.test(lower)
             ? "SAFETY_REJECTED"
             : /\[dns_no_addresses\]/.test(lower)
               ? "DNS_NO_ADDRESSES"
