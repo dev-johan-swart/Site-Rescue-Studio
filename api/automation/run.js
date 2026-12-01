@@ -239,12 +239,14 @@ module.exports = async function handler(req, res) {
     process.env.VERCEL_ENV === "preview" &&
     process.env.VERCEL_GIT_COMMIT_REF === "fix/discovery-supply-readiness-110-v2" &&
     Boolean(process.env.VERCEL_GIT_COMMIT_SHA);
-  // Preview deployments are protected by Vercel Authentication. Permit the
-  // read-only diagnostic and one strict staging preparation there. Production
+  // Preview deployments are protected by Vercel Authentication. Permit
+  // read-only diagnostics, strict staging preparation, and an explicitly
+  // named staging-only worker batch on this one feature branch. Production
   // and every other branch still require the cron bearer secret.
   const protectedPreviewOperation =
     isTargetPreviewBranch &&
     (requestMode === "diagnostics" ||
+      requestMode === "stage-worker" ||
       (requestMode === "prepare" && String(req.query?.strict || "").toLowerCase() === "true"));
   if (!authorised(req) && !protectedPreviewOperation) {
     console.warn("Automation cron rejected.", {
@@ -323,8 +325,9 @@ module.exports = async function handler(req, res) {
   }, {});
   const cutoffHour = Number(cutoffParts.hour || 0);
   const cutoffMinute = Number(cutoffParts.minute || 0);
-  const isPreparation = String(req.query?.mode || "").toLowerCase() === "prepare";
-  if (!isPreparation && (cutoffHour > 7 || (cutoffHour === 7 && cutoffMinute >= 30))) {
+  const isPreparation = requestMode === "prepare";
+  const isIsolatedPreviewWorker = isTargetPreviewBranch && requestMode === "stage-worker";
+  if (!isPreparation && !isIsolatedPreviewWorker && (cutoffHour > 7 || (cutoffHour === 7 && cutoffMinute >= 30))) {
     return res.status(200).json({
       success: true,
       productionWindowClosed: true,
