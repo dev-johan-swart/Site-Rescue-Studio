@@ -51,6 +51,12 @@ EXCLUDED_HOSTS = {
     "studio-88.co.za", "spectaclewarehouse.co.za", "fs8.com",
     "radicalstorage.com", "mann-hummel.com", "hurley.co.za",
     "golftec.co.za", "locationbank.co",
+    "talisman.co.za", "coricraft.co.za", "africanbank.co.za",
+    "poetrystores.co.za", "gelmar.co.za", "plumblink.co.za",
+    "puma.com", "mediclinic.co.za", "harcourts.co.za",
+    "alamo.com", "tnt.com", "armani.com", "bedzone.co.za",
+    "afda.co.za", "jumbo.co.za", "fourseasons.com",
+    "candiandco.co.za",
     "home.co.za", "sleepmasters.co.za", "assupol.co.za",
     "americanswiss.co.za", "markham.co.za", "crazystore.co.za",
     "tyremart.co.za", "superdry.com",
@@ -135,6 +141,11 @@ CHAIN_NAME_TOKENS = {
     "flight centre", "build it", "footgear", "studio 88",
     "spectacle warehouse", "fs8", "radical storage", "mann hummel",
     "hurley", "golftec", "location bank",
+    "talisman hire", "coricraft", "african bank", "poetry",
+    "gelmar", "plumblink", "puma", "mediclinic", "harcourts",
+    "alamo rent a car", "alamo", "tnt express", "tnt",
+    "armani exchange", "armani", "bedzone", "afda",
+    "jumbo", "four seasons", "cellar door", "cash carry",
 }
 CHAIN_DOMAIN_ROOTS = {
     "sasol.co.za", "engen.co.za", "shell.com", "spar.co.za", "kfc.co.za",
@@ -171,6 +182,7 @@ STORE_LOCATOR_MARKERS = (
     "/store-finder", "/store-locator", "/find-a-store", "/branch-locator",
     "/service-stations/", "/locations/", "/location/", "/find-us",
     "/store-details", "/find-a-branch", "/our-stores",
+    "/branches/", "/branch/", "/stores/", "/store/", "-locations/",
 )
 
 
@@ -184,6 +196,8 @@ def is_chain_or_locator(name: str, websites: list[str]) -> bool:
         host = (parsed.hostname or "").lower().rstrip(".")
         if host.startswith("www."):
             host = host[4:]
+        if host.startswith(("stores.", "locations.", "branches.")):
+            return True
         if host and any(host == root or host.endswith("." + root) for root in CHAIN_DOMAIN_ROOTS):
             return True
         path = (parsed.path or "").lower()
