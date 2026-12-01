@@ -1,6 +1,6 @@
 {
   "source": "Overture Maps Places",
-  "generated_at": "2026-12-01T19:24:56.525020+00:00",
+  "generated_at": "2026-12-01T19:28:50.111594+00:00",
   "overturemaps_client_version": "2.1.1",
   "region": "Gauteng, South Africa",
   "bbox": [
@@ -10,34 +10,34 @@
     -24.5
   ],
   "format": "gzip-compressed JSON Lines",
-  "candidate_count": 3334,
+  "candidate_count": 3319,
   "eligible_source_counts": {
-    "overture": 4913,
-    "microsoft": 4853,
-    "uberall": 102,
+    "overture": 4698,
+    "microsoft": 4676,
+    "uberall": 26,
     "dac": 9
   },
   "eligible_category_counts": {
-    "uncategorized": 815,
-    "b2b_office_and_professional_service": 399,
-    "fashion_and_apparel_store": 228,
-    "hardware_home_and_garden_store": 218,
-    "shopping": 206,
+    "uncategorized": 768,
+    "b2b_office_and_professional_service": 396,
+    "fashion_and_apparel_store": 226,
+    "hardware_home_and_garden_store": 209,
     "home_service": 202,
     "automotive_service": 178,
+    "shopping": 146,
     "b2b_service": 145,
-    "manufacturer": 141,
+    "manufacturer": 140,
     "electronics_store": 105,
-    "financial_service": 94,
-    "real_estate_service": 94,
-    "restaurant": 92,
+    "restaurant": 91,
     "professional_service": 88,
-    "technical_service": 81,
+    "real_estate_service": 86,
     "supplier_or_distributor": 80,
+    "technical_service": 78,
     "corporate_or_business_office": 76,
-    "food_and_beverage_store": 68,
     "wholesaler": 67,
-    "b2b_energy_and_utility_service": 58
+    "food_and_beverage_store": 67,
+    "b2b_energy_and_utility_service": 58,
+    "financial_service": 55
   },
   "filters": [
     "country ZA and Gauteng region aliases only",
@@ -51,7 +51,7 @@
     "one record per unique website host",
     "no phone numbers or email addresses exported"
   ],
-  "source_commit": "101cf1aee9a37595cd8d2e2d98ffb405c877402e",
+  "source_commit": "190f334e13aaeb087815fad5be0843f2a92ca455",
   "licenses": [
     "https://cdla.dev/permissive-2-0/",
     "https://creativecommons.org/publicdomain/zero/1.0/"
