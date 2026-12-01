@@ -214,6 +214,28 @@ class OvertureAuditTests(unittest.TestCase):
             self.assertFalse(result["eligible"], website)
             self.assertTrue(result["excluded_chain_or_locator"], website)
 
+    def test_excludes_newly_observed_retail_and_location_brands(self):
+        examples = [
+            ("Usave Fochville", "https://www.usave.co.za/"),
+            ("Bradlows Randfontein", "https://www.bradlows.co.za/"),
+            ("Lorson's Mica Hardware", "https://www.mica.co.za/"),
+            ("CTM Protea Glen", "https://www.ctm.co.za/"),
+            ("MoneyGram Protea Glen", "https://www.moneygram.com/r/za/en"),
+            ("MediRite Protea Glen", "https://www.medirite.co.za/"),
+            ("UFO Protea Glen", "https://www.unitedfurnitureoutlets.co.za/"),
+            ("Cosmopolitan Projects", "https://www.cosmo.co.za/star-village/"),
+        ]
+        for name, website in examples:
+            result = assess_feature(feature(name, website))
+            self.assertFalse(result["eligible"], name)
+            self.assertTrue(result["excluded_chain_or_locator"], name)
+
+    def test_excludes_medical_directory_websites_as_non_business_sites(self):
+        item = feature("Dr Example", "https://www.medpages.info/sf/index.php")
+        result = assess_feature(item)
+        self.assertFalse(result["eligible"])
+        self.assertEqual(result["hosts"], [])
+
     def test_excludes_store_and_branch_subdomains_even_when_brand_name_varies(self):
         examples = [
             ("Independent Salon Profile", "https://stores.example.co.za/johannesburg/branch-1"),
