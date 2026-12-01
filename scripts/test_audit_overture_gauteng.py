@@ -153,6 +153,44 @@ class OvertureAuditTests(unittest.TestCase):
             self.assertFalse(result["eligible"], name)
             self.assertTrue(result["excluded_chain_or_locator"], name)
 
+    def test_excludes_newly_observed_chain_and_corporate_candidates(self):
+        examples = [
+            ("Talisman Hire Gezina", "https://www.talisman.co.za/gauteng/pretoria/talisman-hire-gezina"),
+            ("Coricraft Brooklyn", "https://www.coricraft.co.za/"),
+            ("African Bank Station Square", "https://www.africanbank.co.za/en/home/"),
+            ("Poetry Menlyn Park", "https://www.poetrystores.co.za/"),
+            ("Gelmar Silverton", "https://www.gelmar.co.za/"),
+            ("Plumblink Brooklyn", "https://www.plumblink.co.za/"),
+            ("PUMA Atterbury", "https://za.puma.com/"),
+            ("Mediclinic Denmar", "https://www.mediclinic.co.za/en/denmar/home.html"),
+            ("Harcourts Titans", "https://www.harcourts.co.za/branches/harcourts-titans/85/"),
+            ("Alamo Rent A Car", "https://www.alamo.com/en/car-rental-locations/za/johannesburg.html"),
+            ("TNT Express", "https://www.tnt.com/express/en_za/site/home.html"),
+            ("AX Armani Exchange", "https://locations.armani.com/ax-armani-exchange/south-africa/"),
+            ("Bedzone Daveyton Mall", "https://shop.bedzone.co.za/stores/shop-n53-daveyton-mall/"),
+            ("AFDA Johannesburg", "https://www.afda.co.za/"),
+            ("Jumbo Cash and Carry", "https://www.jumbo.co.za/"),
+            ("Four Seasons Cellar Door", "https://www.fourseasons.com/johannesburg/meetings-and-events/"),
+            ("Candi & Co", "https://stores.candiandco.co.za/gauteng/johannesburg/chilli-lane/"),
+        ]
+        for name, website in examples:
+            result = assess_feature(feature(name, website))
+            self.assertFalse(result["eligible"], name)
+            self.assertTrue(result["excluded_chain_or_locator"], name)
+
+    def test_excludes_store_and_branch_subdomains_even_when_brand_name_varies(self):
+        examples = [
+            ("Independent Salon Profile", "https://stores.example.co.za/johannesburg/branch-1"),
+            ("Independent Office", "https://locations.example.co.za/za/pretoria"),
+            ("Independent Workshop", "https://branches.example.co.za/gauteng/pretoria"),
+            ("Independent Retailer", "https://example.co.za/pretoria/branches/branch-1"),
+            ("Independent Retailer", "https://example.co.za/pretoria/stores/shop-1"),
+        ]
+        for name, website in examples:
+            result = assess_feature(feature(name, website))
+            self.assertFalse(result["eligible"], website)
+            self.assertTrue(result["excluded_chain_or_locator"], website)
+
     def test_excludes_additional_south_african_retail_chains(self):
         examples = [
             ("@home Montana", "https://www.home.co.za/"),
