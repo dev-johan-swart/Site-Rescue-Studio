@@ -99,28 +99,7 @@ function normalizeProviderDayKey(value) {
 }
 
 
-function isAllowedScannedDestination(scanData, originalWebsite) {
-  const destination = scanData?.finalUrl || scanData?.url || originalWebsite;
-  if (!normalizeWebsite(destination)) return false;
-  try {
-    const parsed = new URL(String(destination));
-    const path = parsed.pathname.toLowerCase();
-    // A product/category listing is not a business homepage or service site.
-    if (/\/(?:product-category|category)\//.test(path)) return false;
-    // cPanel suspended pages and common parked-domain routes are not live business sites.
-    if (/\/(?:cgi-sys\/suspendedpage(?:\.cgi)?|suspendedpage(?:\.cgi)?|parked|parking|domain-for-sale|for-sale)(?:\/|$)/i.test(path)) return false;
-    const identityText = [
-      scanData?.metadata?.title,
-      scanData?.title,
-      scanData?.businessEvidence?.companyName,
-      scanData?.businessEvidence?.discovery?.businessName
-    ].filter(Boolean).join(" ").toLowerCase();
-    if (/\b(?:account suspended|website suspended|hosting account suspended|domain parked|parked domain|domain for sale|buy this domain)\b/.test(identityText)) return false;
-  } catch {
-    return false;
-  }
-  return true;
-}
+const { isAllowedScannedDestination } = require("../../lib/scannedDestination");
 
 let dep0169TraceAttached = false;
 
