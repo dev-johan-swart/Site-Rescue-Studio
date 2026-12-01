@@ -57,6 +57,13 @@ EXCLUDED_HOSTS = {
     "alamo.com", "tnt.com", "armani.com", "bedzone.co.za",
     "afda.co.za", "jumbo.co.za", "fourseasons.com",
     "candiandco.co.za",
+    "imasfinance.co.za", "tymebank.co.za", "multiserv.co.za",
+    "okfurniture.co.za", "lewisstores.co.za", "avbob.co.za",
+    "rawson.co.za", "solidariteit.co.za", "nashua.co.za",
+    "caltex.co.za", "thecourierguy.co.za", "churchofjesuschrist.org",
+    "bmgworld.net", "menshealth.co.za", "ampath.co.za",
+    "skipperbar.co.za", "fairprice.co.za", "atlasfiance.co.za",
+    "astronenergy.co.za",
     "home.co.za", "sleepmasters.co.za", "assupol.co.za",
     "americanswiss.co.za", "markham.co.za", "crazystore.co.za",
     "tyremart.co.za", "superdry.com",
@@ -146,6 +153,11 @@ CHAIN_NAME_TOKENS = {
     "alamo rent a car", "alamo", "tnt express", "tnt",
     "armani exchange", "armani", "bedzone", "afda",
     "jumbo", "four seasons", "cellar door", "cash carry",
+    "imasfinance", "tymebank", "multiserv", "ok furniture", "lewis",
+    "avbob", "rawson properties", "solidariteit", "nashua",
+    "caltex", "courier guy", "church of jesus christ",
+    "bmg", "mens clinic international", "ampath", "skipper bar",
+    "fair price", "atlas finance", "astron energy",
 }
 CHAIN_DOMAIN_ROOTS = {
     "sasol.co.za", "engen.co.za", "shell.com", "spar.co.za", "kfc.co.za",
@@ -183,6 +195,7 @@ STORE_LOCATOR_MARKERS = (
     "/service-stations/", "/locations/", "/location/", "/find-us",
     "/store-details", "/find-a-branch", "/our-stores",
     "/branches/", "/branch/", "/stores/", "/store/", "-locations/",
+    "/our-branches/", "/branch-details", "/offices/",
 )
 
 
@@ -196,7 +209,7 @@ def is_chain_or_locator(name: str, websites: list[str]) -> bool:
         host = (parsed.hostname or "").lower().rstrip(".")
         if host.startswith("www."):
             host = host[4:]
-        if host.startswith(("stores.", "locations.", "branches.")):
+        if host.startswith(("stores.", "store.", "locations.", "location.", "branches.", "branch.")):
             return True
         if host and any(host == root or host.endswith("." + root) for root in CHAIN_DOMAIN_ROOTS):
             return True
