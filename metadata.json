@@ -1,6 +1,6 @@
 {
   "source": "Overture Maps Places",
-  "generated_at": "2026-12-01T19:21:23.763094+00:00",
+  "generated_at": "2026-12-01T19:23:38.869634+00:00",
   "overturemaps_client_version": "2.1.1",
   "region": "Gauteng, South Africa",
   "bbox": [
@@ -10,34 +10,34 @@
     -24.5
   ],
   "format": "gzip-compressed JSON Lines",
-  "candidate_count": 3360,
+  "candidate_count": 3334,
   "eligible_source_counts": {
-    "overture": 5750,
-    "microsoft": 5690,
+    "overture": 4913,
+    "microsoft": 4853,
     "uberall": 102,
     "dac": 9
   },
   "eligible_category_counts": {
-    "uncategorized": 958,
-    "b2b_office_and_professional_service": 406,
-    "shopping": 311,
-    "fashion_and_apparel_store": 258,
-    "hardware_home_and_garden_store": 221,
-    "home_service": 205,
-    "automotive_service": 180,
-    "gas_station": 167,
-    "b2b_service": 159,
-    "manufacturer": 149,
-    "bank_or_credit_union": 124,
-    "real_estate_service": 114,
-    "financial_service": 110,
-    "electronics_store": 108,
-    "diagnostics_imaging_or_lab_service": 107,
-    "restaurant": 96,
-    "professional_service": 89,
-    "technical_service": 82,
-    "supplier_or_distributor": 81,
-    "food_and_beverage_store": 80
+    "uncategorized": 815,
+    "b2b_office_and_professional_service": 399,
+    "fashion_and_apparel_store": 228,
+    "hardware_home_and_garden_store": 218,
+    "shopping": 206,
+    "home_service": 202,
+    "automotive_service": 178,
+    "b2b_service": 145,
+    "manufacturer": 141,
+    "electronics_store": 105,
+    "financial_service": 94,
+    "real_estate_service": 94,
+    "restaurant": 92,
+    "professional_service": 88,
+    "technical_service": 81,
+    "supplier_or_distributor": 80,
+    "corporate_or_business_office": 76,
+    "food_and_beverage_store": 68,
+    "wholesaler": 67,
+    "b2b_energy_and_utility_service": 58
   },
   "filters": [
     "country ZA and Gauteng region aliases only",
@@ -51,7 +51,7 @@
     "one record per unique website host",
     "no phone numbers or email addresses exported"
   ],
-  "source_commit": "503990590859f803098af38c86f2b63fca2afb1e",
+  "source_commit": "17d7d0289f8bd1709a39acc6af4bb411b00f7d25",
   "licenses": [
     "https://cdla.dev/permissive-2-0/",
     "https://creativecommons.org/publicdomain/zero/1.0/"
