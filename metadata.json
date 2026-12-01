@@ -1,6 +1,6 @@
 {
   "source": "Overture Maps Places",
-  "generated_at": "2026-11-27T14:55:29.340188+00:00",
+  "generated_at": "2026-12-01T18:45:10.180012+00:00",
   "overturemaps_client_version": "2.1.1",
   "region": "Gauteng, South Africa",
   "bbox": [
@@ -10,31 +10,31 @@
     -24.5
   ],
   "format": "gzip-compressed JSON Lines",
-  "candidate_count": 3442,
+  "candidate_count": 3409,
   "eligible_source_counts": {
-    "overture": 6523,
-    "microsoft": 6436,
-    "uberall": 156,
+    "overture": 6206,
+    "microsoft": 6133,
+    "uberall": 128,
     "dac": 9
   },
   "eligible_category_counts": {
-    "uncategorized": 1063,
-    "b2b_office_and_professional_service": 420,
-    "fashion_and_apparel_store": 396,
-    "shopping": 392,
-    "hardware_home_and_garden_store": 264,
-    "bank_or_credit_union": 223,
+    "uncategorized": 1016,
+    "b2b_office_and_professional_service": 418,
+    "shopping": 378,
+    "fashion_and_apparel_store": 282,
+    "hardware_home_and_garden_store": 243,
+    "bank_or_credit_union": 221,
     "home_service": 205,
-    "automotive_service": 193,
-    "gas_station": 170,
+    "automotive_service": 186,
+    "gas_station": 167,
     "b2b_service": 160,
-    "manufacturer": 151,
+    "manufacturer": 150,
     "real_estate_service": 126,
     "financial_service": 113,
-    "electronics_store": 111,
     "diagnostics_imaging_or_lab_service": 109,
-    "restaurant": 101,
-    "professional_service": 95,
+    "electronics_store": 109,
+    "restaurant": 99,
+    "professional_service": 90,
     "food_and_beverage_store": 85,
     "technical_service": 82,
     "supplier_or_distributor": 82
@@ -51,7 +51,7 @@
     "one record per unique website host",
     "no phone numbers or email addresses exported"
   ],
-  "source_commit": "1abab4a825bf7a8fa18bed3d92b52b26eb499116",
+  "source_commit": "55faf72a074d5b5412df8da267a3a67e426609bf",
   "licenses": [
     "https://cdla.dev/permissive-2-0/",
     "https://creativecommons.org/publicdomain/zero/1.0/"
