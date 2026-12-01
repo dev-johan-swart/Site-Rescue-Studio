@@ -118,6 +118,28 @@ class OvertureAuditTests(unittest.TestCase):
             self.assertFalse(result["eligible"], name)
             self.assertTrue(result["excluded_chain_or_locator"], name)
 
+    def test_excludes_more_national_retail_and_service_brands(self):
+        examples = [
+            ("JAM Clothing Station Square", "https://www.jamclothing.co.za/"),
+            ("Bootlegger Linton's Corner", "https://www.bootlegger.coffee/pages/our-restaurants"),
+            ("Side Step Sammy Marks", "https://www.side-step.co.za/"),
+            ("Beares Pretoria", "https://beares.co.za/"),
+            ("Totalsports Sunny Park", "https://www.totalsports.co.za/"),
+            ("Flight Centre Kolonnade", "https://www.flightcentre.co.za/"),
+            ("Build it Bon Accord", "https://www.buildit.co.za/"),
+            ("Footgear Station Square", "https://www.footgear.co.za/"),
+            ("Studio 88 Sunnypark", "https://www.studio-88.co.za/"),
+            ("FS8 Craighall", "https://fs8.com/studio/craighall/"),
+            ("Radical Storage Park Station", "https://radicalstorage.com/luggage-storage/johannesburg/"),
+            ("MANN+HUMMEL", "https://www.mann-hummel.com/"),
+            ("Hurley Fourways", "https://www.hurley.co.za/"),
+            ("GOLFTEC Johannesburg", "https://golftec.co.za/golf-lessons/johannesburg"),
+        ]
+        for name, website in examples:
+            result = assess_feature(feature(name, website))
+            self.assertFalse(result["eligible"], name)
+            self.assertTrue(result["excluded_chain_or_locator"], name)
+
     def test_excludes_additional_south_african_retail_chains(self):
         examples = [
             ("@home Montana", "https://www.home.co.za/"),
