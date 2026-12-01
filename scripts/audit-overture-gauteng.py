@@ -129,6 +129,8 @@ CHAIN_NAME_TOKENS = {
     "wework", "hellmann", "del forno", "pizza perfect", "john dory",
     "tiger wheel", "fabiani", "sleepmasters", "assupol", "american swiss",
     "markham", "crazy store", "tyremart", "superdry",
+    "metropolitan", "bee chamber", "vicinity media", "radical storage",
+    "location bank", "mann hummel",
     "jam clothing", "bootlegger", "side step", "beares", "totalsports",
     "flight centre", "build it", "footgear", "studio 88",
     "spectacle warehouse", "fs8", "radical storage", "mann hummel",
