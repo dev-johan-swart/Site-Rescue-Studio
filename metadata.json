@@ -1,6 +1,6 @@
 {
   "source": "Overture Maps Places",
-  "generated_at": "2026-12-01T18:46:11.815996+00:00",
+  "generated_at": "2026-12-01T18:52:16.471760+00:00",
   "overturemaps_client_version": "2.1.1",
   "region": "Gauteng, South Africa",
   "bbox": [
@@ -10,16 +10,16 @@
     -24.5
   ],
   "format": "gzip-compressed JSON Lines",
-  "candidate_count": 3409,
+  "candidate_count": 3407,
   "eligible_source_counts": {
-    "overture": 6206,
-    "microsoft": 6133,
+    "overture": 6204,
+    "microsoft": 6131,
     "uberall": 128,
     "dac": 9
   },
   "eligible_category_counts": {
     "uncategorized": 1016,
-    "b2b_office_and_professional_service": 418,
+    "b2b_office_and_professional_service": 416,
     "shopping": 378,
     "fashion_and_apparel_store": 282,
     "hardware_home_and_garden_store": 243,
@@ -51,7 +51,7 @@
     "one record per unique website host",
     "no phone numbers or email addresses exported"
   ],
-  "source_commit": "b42c7b76b758c03f7d0a1157be14391e99d1592a",
+  "source_commit": "a1ae901fd5aea7904d3702de191509165f526dcf",
   "licenses": [
     "https://cdla.dev/permissive-2-0/",
     "https://creativecommons.org/publicdomain/zero/1.0/"
