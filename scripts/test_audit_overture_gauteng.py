@@ -118,6 +118,19 @@ class OvertureAuditTests(unittest.TestCase):
             self.assertFalse(result["eligible"], name)
             self.assertTrue(result["excluded_chain_or_locator"], name)
 
+    def test_excludes_additional_platform_and_corporate_brands(self):
+        examples = [
+            ("Metropolitan Pretoria", "https://www.metropolitan.co.za/"),
+            ("BEE Chamber", "https://www.bee.co.za/"),
+            ("Vicinity Media Johannesburg", "https://vicinity.media/"),
+            ("Location Bank Johannesburg", "https://locationbank.co/"),
+            ("Radical Storage Park Station", "https://radicalstorage.com/luggage-storage/johannesburg/"),
+        ]
+        for name, website in examples:
+            result = assess_feature(feature(name, website))
+            self.assertFalse(result["eligible"], name)
+            self.assertTrue(result["excluded_chain_or_locator"], name)
+
     def test_excludes_more_national_retail_and_service_brands(self):
         examples = [
             ("JAM Clothing Station Square", "https://www.jamclothing.co.za/"),
