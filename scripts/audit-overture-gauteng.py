@@ -34,6 +34,7 @@ EXCLUDED_HOSTS = {
     "parkingcrew.net", "bodis.com", "undeveloped.com", "sav.com",
     "domainnamesales.com", "expireddomains.com",
     "wixsite.com", "wordpress.com", "sites.google.com",
+    "medpages.info", "healthpages.co.za", "doctoralia.co.za",
     "business.websdocs.com", "blogspot.com", "weebly.com", "business.site",
     "adidas.com", "regus.com", "sportscene.co.za", "f45training.com",
     "cashbuild.co.za", "goldwagen.com", "cashcrusaders.co.za", "freshstop.co.za",
@@ -63,7 +64,9 @@ EXCLUDED_HOSTS = {
     "caltex.co.za", "thecourierguy.co.za", "churchofjesuschrist.org",
     "bmgworld.net", "menshealth.co.za", "ampath.co.za",
     "skipperbar.co.za", "fairprice.co.za", "atlasfiance.co.za",
-    "astronenergy.co.za",
+    "astronenergy.co.za", "usave.co.za", "bradlows.co.za",
+    "mica.co.za", "ctm.co.za", "moneygram.com", "medirite.co.za",
+    "unitedfurnitureoutlets.co.za", "cosmo.co.za",
     "home.co.za", "sleepmasters.co.za", "assupol.co.za",
     "americanswiss.co.za", "markham.co.za", "crazystore.co.za",
     "tyremart.co.za", "superdry.com",
@@ -158,6 +161,8 @@ CHAIN_NAME_TOKENS = {
     "caltex", "courier guy", "church of jesus christ",
     "bmg", "mens clinic international", "ampath", "skipper bar",
     "fair price", "atlas finance", "astron energy",
+    "usave", "bradlows", "mica", "ctm", "moneygram", "medirite",
+    "united furniture outlets", "cosmopolitan projects",
 }
 CHAIN_DOMAIN_ROOTS = {
     "sasol.co.za", "engen.co.za", "shell.com", "spar.co.za", "kfc.co.za",
