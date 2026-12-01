@@ -169,7 +169,9 @@ module.exports = async function handler(req, res) {
   let markExhaustedFailures;
   let saveDiscoveryMetadataToProspect;
   let recordDiscoveryPreparationRun;
-  let hasDiscoveryPreparationReadiness;
+  let getLatestStrictDiscoveryPreparationRun;
+  let MIN_OPERATIONAL_SCAN_QUEUE_DEPTH;
+  let isOperationalScanQueueReady;
 
   try {
     ({ qualifyProspect } = require("../../lib/prospectQualification"));
@@ -214,7 +216,9 @@ module.exports = async function handler(req, res) {
       markExhaustedFailures,
       saveDiscoveryMetadataToProspect,
       recordDiscoveryPreparationRun,
-      hasDiscoveryPreparationReadiness
+      getLatestStrictDiscoveryPreparationRun,
+      MIN_OPERATIONAL_SCAN_QUEUE_DEPTH,
+      isOperationalScanQueueReady
     } = require("../../lib/automationStore"));
   } catch (error) {
     const message = String(error?.message || error);
@@ -601,9 +605,10 @@ module.exports = async function handler(req, res) {
     }
   }
 
-  const readiness = await hasDiscoveryPreparationReadiness(sql, cycleDate);
-  if (!readiness) {
-    const currentReserve = await getFreshQueueDepth(sql);
+  const latestStrictPreparation = await getLatestStrictDiscoveryPreparationRun(sql, cycleDate);
+  const currentReserve = await getFreshQueueDepth(sql);
+  const operationalQueueReady = isOperationalScanQueueReady(currentReserve);
+  if (!latestStrictPreparation || !operationalQueueReady) {
     return res.status(200).json({
       success: false,
       reserveNotReady: true,
@@ -611,7 +616,15 @@ module.exports = async function handler(req, res) {
       cycleDate,
       queueDepth: currentReserve,
       queueReserveTarget: 110,
-      reason: "No successful 110/110 discovery preparation readiness record exists for this SAST production day. Worker batch was not claimed."
+      operationalQueueFloor: MIN_OPERATIONAL_SCAN_QUEUE_DEPTH,
+      latestStrictPreparationId: latestStrictPreparation?.id || null,
+      strictReservePassed: Boolean(
+        latestStrictPreparation?.readiness_passed === true &&
+        Number(latestStrictPreparation?.queue_depth_after) >= Number(latestStrictPreparation?.target)
+      ),
+      reason: !latestStrictPreparation
+        ? "No same-day strict discovery preparation record exists. Worker batch was not claimed."
+        : `Fresh qualified queue depth ${currentReserve} is below the operational scan floor of ${MIN_OPERATIONAL_SCAN_QUEUE_DEPTH}. Worker batch was not claimed.`
     });
   }
 
