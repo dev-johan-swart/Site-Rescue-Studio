@@ -1,6 +1,6 @@
 {
   "source": "Overture Maps Places",
-  "generated_at": "2026-12-01T19:36:39.035213+00:00",
+  "generated_at": "2026-12-02T15:38:36.301654+00:00",
   "overturemaps_client_version": "2.1.1",
   "region": "Gauteng, South Africa",
   "bbox": [
@@ -10,34 +10,34 @@
     -24.5
   ],
   "format": "gzip-compressed JSON Lines",
-  "candidate_count": 3319,
+  "candidate_count": 3304,
   "eligible_source_counts": {
-    "overture": 4698,
-    "microsoft": 4676,
+    "overture": 4540,
+    "microsoft": 4518,
     "uberall": 26,
     "dac": 9
   },
   "eligible_category_counts": {
-    "uncategorized": 768,
-    "b2b_office_and_professional_service": 396,
-    "fashion_and_apparel_store": 226,
+    "uncategorized": 756,
+    "b2b_office_and_professional_service": 391,
+    "fashion_and_apparel_store": 220,
     "hardware_home_and_garden_store": 209,
     "home_service": 202,
-    "automotive_service": 178,
+    "automotive_service": 165,
     "shopping": 146,
-    "b2b_service": 145,
+    "b2b_service": 144,
     "manufacturer": 140,
-    "electronics_store": 105,
+    "electronics_store": 104,
     "restaurant": 91,
-    "professional_service": 88,
-    "real_estate_service": 86,
+    "professional_service": 87,
     "supplier_or_distributor": 80,
     "technical_service": 78,
-    "corporate_or_business_office": 76,
-    "wholesaler": 67,
-    "food_and_beverage_store": 67,
-    "b2b_energy_and_utility_service": 58,
-    "financial_service": 55
+    "corporate_or_business_office": 75,
+    "real_estate_service": 71,
+    "food_and_beverage_store": 66,
+    "wholesaler": 65,
+    "financial_service": 55,
+    "b2b_energy_and_utility_service": 54
   },
   "filters": [
     "country ZA and Gauteng region aliases only",
@@ -51,7 +51,7 @@
     "one record per unique website host",
     "no phone numbers or email addresses exported"
   ],
-  "source_commit": "e1b66bfc41fabdd50b3165bc14aa1c78fcc8d15e",
+  "source_commit": "791aa6b78a4dae7658c3aca4e3c93571c828b6cb",
   "licenses": [
     "https://cdla.dev/permissive-2-0/",
     "https://creativecommons.org/publicdomain/zero/1.0/"
