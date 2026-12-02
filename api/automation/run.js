@@ -1,6 +1,7 @@
 const dns = require("node:dns").promises;
 const { normalizeWebsite } = require("../../lib/discoveryUrl");
 const { qualifyDiscoveryCandidate } = require("../../lib/discoveryCandidateQualification");
+const { shouldContinueDiscoveryPreparation } = require("../../lib/discoveryPreparationReadiness");
 
 async function filterDiscoveryDnsCandidates(candidates, options = {}) {
   const resolve4 = options.resolve4 || dns.resolve4.bind(dns);
@@ -379,6 +380,8 @@ module.exports = async function handler(req, res) {
     let queueDepth = await getFreshQueueDepth(sql);
     const queueDepthBeforePreparation = queueDepth;
     const attempts = [];
+    const dailyQualifiedTarget = 60;
+    let dailyQualifiedProspects = await getDailyQualifiedDiscoveryCount(sql, cycleDate);
     // Resume from the durable stage cursor. Keep the local-first sequence on
     // first use, but do not restart there on every preparation invocation.
     let stageId = await getDiscoveryStageState(sql);
@@ -431,11 +434,23 @@ module.exports = async function handler(req, res) {
         });
       }
     }
-    for (let attemptNumber = 0; queueDepth < target && attemptNumber < maxAttempts; attemptNumber++) {
+    for (
+      let attemptNumber = 0;
+      shouldContinueDiscoveryPreparation({
+        queueDepth,
+        queueTarget: target,
+        dailyQualifiedProspects,
+        dailyQualifiedTarget
+      }) && attemptNumber < maxAttempts;
+      attemptNumber++
+    ) {
       if (Date.now() - startedAt >= maxPreparationMs) break;
-      const promoted = await promoteFreshBacklogToQueue(sql, target - queueDepth, "discovery_backlog");
-      queueDepth = await getFreshQueueDepth(sql);
-      if (queueDepth >= target) break;
+      // Keep the queue capped at its configured reserve. When it is full,
+      // discovery can still add qualified backlog prospects for the daily goal.
+      if (queueDepth < target) {
+        await promoteFreshBacklogToQueue(sql, target - queueDepth, "discovery_backlog");
+        queueDepth = await getFreshQueueDepth(sql);
+      }
       const stage = getDiscoveryStage(stageId);
       if (stage.id === "international" && String(process.env.AUTOMATION_ENABLE_INTERNATIONAL_DISCOVERY || "").toLowerCase() !== "true") {
         stageId = nextEnabledDiscoveryStageId(stage.id);
@@ -521,8 +536,11 @@ module.exports = async function handler(req, res) {
         );
         backlogDiagnostics.identityOrGeographyRejected = qualificationRejected.length;
         backlogDiagnostics.qualificationRejectedSamples = qualificationRejected.slice(0, 20);
-        const promoted = await promoteFreshBacklogToQueue(sql, Math.max(target - queueDepth, 0), "discovery_backlog");
+        const promoted = queueDepth < target
+          ? await promoteFreshBacklogToQueue(sql, target - queueDepth, "discovery_backlog")
+          : [];
         queueDepth = await getFreshQueueDepth(sql);
+        dailyQualifiedProspects = await getDailyQualifiedDiscoveryCount(sql, cycleDate);
         attempts.push({
           stage: stage.id,
           provider: discovery.provider,
@@ -548,9 +566,8 @@ module.exports = async function handler(req, res) {
       stageId = nextEnabledDiscoveryStageId(stage.id);
       await setDiscoveryStageState(sql, stageId);
     }
-    const dailyQualifiedProspects = await getDailyQualifiedDiscoveryCount(sql, cycleDate);
+    dailyQualifiedProspects = await getDailyQualifiedDiscoveryCount(sql, cycleDate);
     const dailyHttpRequestCount = await getDailyDiscoveryHttpRequestCount(sql, cycleDate);
-    const dailyQualifiedTarget = 60;
     const targetReached = queueDepth >= target;
     const supplyStatus = targetReached ? "target_reached" : queueDepth > 0 ? "partial" : "empty";
     const strictReadiness = String(req.query?.strict || "").toLowerCase() === "true";
