@@ -102,7 +102,7 @@ jobs:
           fi
           if [ "$target_reached" != "true" ]; then
             if [ "$STRICT_READINESS" = "true" ]; then
-              echo "::error::Strict reserve readiness failed: $queue_depth/$target. The production worker will remain paused until a preparation run proves 110/110."
+              echo "::error::Strict reserve readiness failed: $queue_depth/$target. This records a failed strict check; the worker has a separate operational gate and may proceed only if a same-day strict record exists and at least 30 eligible queue items remain."
               exit 1
             fi
             echo "::warning::Discovery reserve remains below target: $queue_depth/$target fresh prospects."
