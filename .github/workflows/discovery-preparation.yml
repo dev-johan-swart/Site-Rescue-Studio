@@ -107,6 +107,6 @@ jobs:
             fi
             echo "::warning::Discovery reserve remains below target: $queue_depth/$target fresh prospects."
           elif [ "$STRICT_READINESS" = "true" ] && [ "$readiness_gate" != "passed" ]; then
-            echo "::error::Strict readiness was requested but the API did not confirm the 110/110 gate."
+            echo "::error::Strict readiness requires both the 110-site reserve and 60 daily qualified prospects; at least one target remains unmet."
             exit 1
           fi

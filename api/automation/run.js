@@ -1,7 +1,7 @@
 const dns = require("node:dns").promises;
 const { normalizeWebsite } = require("../../lib/discoveryUrl");
 const { qualifyDiscoveryCandidate } = require("../../lib/discoveryCandidateQualification");
-const { shouldContinueDiscoveryPreparation } = require("../../lib/discoveryPreparationReadiness");
+const { shouldContinueDiscoveryPreparation, isDiscoveryPreparationReady } = require("../../lib/discoveryPreparationReadiness");
 
 async function filterDiscoveryDnsCandidates(candidates, options = {}) {
   const resolve4 = options.resolve4 || dns.resolve4.bind(dns);
@@ -569,6 +569,13 @@ module.exports = async function handler(req, res) {
     dailyQualifiedProspects = await getDailyQualifiedDiscoveryCount(sql, cycleDate);
     const dailyHttpRequestCount = await getDailyDiscoveryHttpRequestCount(sql, cycleDate);
     const targetReached = queueDepth >= target;
+    const dailyQualifiedTargetReached = dailyQualifiedProspects >= dailyQualifiedTarget;
+    const readinessPassed = isDiscoveryPreparationReady({
+      queueDepth,
+      queueTarget: target,
+      dailyQualifiedProspects,
+      dailyQualifiedTarget
+    });
     const supplyStatus = targetReached ? "target_reached" : queueDepth > 0 ? "partial" : "empty";
     const strictReadiness = String(req.query?.strict || "").toLowerCase() === "true";
     const preparationTelemetry = await recordDiscoveryPreparationRun(sql, {
@@ -578,7 +585,7 @@ module.exports = async function handler(req, res) {
       target,
       queueDepthBefore: queueDepthBeforePreparation,
       queueDepthAfter: queueDepth,
-      readinessPassed: targetReached,
+      readinessPassed,
       strictCheck: strictReadiness,
       attempts,
       startedAt: new Date(startedAt).toISOString(),
@@ -594,10 +601,10 @@ module.exports = async function handler(req, res) {
       dailyQualifiedProspects,
       dailyQualifiedTarget,
       dailyHttpRequestCount,
-      dailyQualifiedTargetReached: dailyQualifiedProspects >= dailyQualifiedTarget,
-      readinessPassed: targetReached,
+      dailyQualifiedTargetReached,
+      readinessPassed,
       strictReadiness,
-      readinessGate: strictReadiness ? (targetReached ? "passed" : "failed") : "not_requested",
+      readinessGate: strictReadiness ? (readinessPassed ? "passed" : "failed") : "not_requested",
       preparationRunId: preparationTelemetry?.id || null,
       runtimeDiagnostics,
       attempts
