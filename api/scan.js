@@ -21,6 +21,7 @@ function resolveScanDeadline(requestedDeadlineAt, now = Date.now(), maxDurationM
 
 const { saveProspect } =
   require("../lib/prospectStore");
+const { isAllowedScannedDestination } = require("../lib/scannedDestination");
 const { cleanBusinessName, emailCandidate, selectPrimaryEmail } = require("../lib/prospectIdentity");
 const { runBrowserInspection } = require("../lib/browserInspection");
 
@@ -7678,6 +7679,26 @@ const opportunity =
 
       const prospectSaveStarted =
         Date.now();
+
+      // Reject parked, suspended and non-business destinations before saving
+      // either prospects or scan_history. The automation wrapper repeats this
+      // check as a second independent barrier.
+      if (!isAllowedScannedDestination({
+        finalUrl,
+        metadata: { title: homepage.title },
+        businessEvidence: {
+          companyName: businessEvidence?.companyName || null
+        }
+      }, targetUrl.href)) {
+        return res.status(422).json({
+          success: false,
+          failureCode: "SAFETY_REJECTED",
+          error: "The scanned destination is a parked, suspended or excluded non-business page.",
+          url: targetUrl.href,
+          finalUrl,
+          statusCode: response.status
+        });
+      }
 
       try {
         const prospectResult =
