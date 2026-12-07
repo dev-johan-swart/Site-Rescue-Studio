@@ -66,6 +66,22 @@ class OvertureAuditTests(unittest.TestCase):
         self.assertFalse(wix["eligible"])
         self.assertFalse(wordpress["eligible"])
 
+    def test_accepts_independent_business_with_brand_metadata(self):
+        item = feature("Little Oak Cafe", "https://littleoak.co.za")
+        item["properties"]["brand"] = {"names": {"primary": "Little Oak"}}
+        result = assess_feature(item)
+        self.assertTrue(result["eligible"])
+        self.assertTrue(result["has_brand"])
+        self.assertEqual(result["brand_name"], "Little Oak")
+
+    def test_excludes_known_chain_when_only_brand_metadata_identifies_chain(self):
+        item = feature("Independent Local Outlet", "https://independent-outlet.co.za")
+        item["properties"]["brand"] = {"names": {"primary": "SPAR"}}
+        result = assess_feature(item)
+        self.assertFalse(result["eligible"])
+        self.assertTrue(result["excluded_chain_or_locator"])
+        self.assertEqual(result["brand_name"], "SPAR")
+
     def test_excludes_brand_associated_chain_locations(self):
         item = feature("SPAR Roodeplaat", "https://www.spar.co.za/Store-Finder")
         item["properties"]["brand"] = {"names": {"primary": "SPAR"}}
