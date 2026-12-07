@@ -1,6 +1,6 @@
 {
   "source": "Overture Maps Places",
-  "generated_at": "2026-12-02T15:38:36.301654+00:00",
+  "generated_at": "2026-12-07T16:18:15.457391+00:00",
   "overturemaps_client_version": "2.1.1",
   "region": "Gauteng, South Africa",
   "bbox": [
@@ -10,34 +10,38 @@
     -24.5
   ],
   "format": "gzip-compressed JSON Lines",
-  "candidate_count": 3304,
+  "candidate_count": 25820,
   "eligible_source_counts": {
-    "overture": 4540,
+    "overture": 34415,
+    "meta": 29827,
     "microsoft": 4518,
-    "uberall": 26,
-    "dac": 9
+    "alltheplaces": 48,
+    "uberall": 29,
+    "dac": 9,
+    "pinmeto": 2,
+    "overture-signals": 1
   },
   "eligible_category_counts": {
-    "uncategorized": 756,
-    "b2b_office_and_professional_service": 391,
-    "fashion_and_apparel_store": 220,
-    "hardware_home_and_garden_store": 209,
-    "home_service": 202,
-    "automotive_service": 165,
-    "shopping": 146,
-    "b2b_service": 144,
-    "manufacturer": 140,
-    "electronics_store": 104,
-    "restaurant": 91,
-    "professional_service": 87,
-    "supplier_or_distributor": 80,
-    "technical_service": 78,
-    "corporate_or_business_office": 75,
-    "real_estate_service": 71,
-    "food_and_beverage_store": 66,
-    "wholesaler": 65,
-    "financial_service": 55,
-    "b2b_energy_and_utility_service": 54
+    "restaurant": 1644,
+    "automotive_service": 1440,
+    "personal_or_beauty_service": 1276,
+    "christian_place_of_worship": 1248,
+    "fashion_and_apparel_store": 1216,
+    "hardware_home_and_garden_store": 1106,
+    "hotel": 1090,
+    "uncategorized": 965,
+    "manufacturer": 829,
+    "place_of_learning": 778,
+    "auto_dealer": 690,
+    "home_service": 620,
+    "preschool": 552,
+    "real_estate_service": 550,
+    "event_or_party_service": 545,
+    "professional_service": 538,
+    "vehicle_parts_store": 481,
+    "attorney_or_law_firm": 481,
+    "shopping": 463,
+    "sport_or_fitness_facility": 449
   },
   "filters": [
     "country ZA and Gauteng region aliases only",
@@ -51,7 +55,7 @@
     "one record per unique website host",
     "no phone numbers or email addresses exported"
   ],
-  "source_commit": "791aa6b78a4dae7658c3aca4e3c93571c828b6cb",
+  "source_commit": "71c6360203eea7b33fa4aab221b3ab4d1c77a767",
   "licenses": [
     "https://cdla.dev/permissive-2-0/",
     "https://creativecommons.org/publicdomain/zero/1.0/"
