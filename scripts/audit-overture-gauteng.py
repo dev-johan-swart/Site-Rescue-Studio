@@ -269,13 +269,17 @@ def assess_feature(feature: dict) -> dict:
     status = str(props.get("operating_status") or "").lower()
     brand = props.get("brand") or {}
     has_brand = bool(brand and (brand.get("names") or brand.get("wikidata")))
-    chain_or_locator = is_chain_or_locator(name, websites)
+    brand_name = str(((brand.get("names") or {}).get("primary")) or "").strip()
+    # Brand metadata alone does not prove a business is a chain. Exclude only
+    # when the business name, known brand name, domain, or URL identifies a
+    # known chain/store locator.
+    chain_or_locator = is_chain_or_locator(name, websites) or is_chain_or_locator(brand_name, websites)
     allowed, datasets, provenance_reason = provenance(props)
     eligible = bool(
         name and hosts and city and is_gauteng_region(region) and allowed
         and confidence is not None and confidence >= 0.7
         and status != "permanently_closed"
-        and not has_brand and not chain_or_locator
+        and not chain_or_locator
     )
     source_details = [
         {
@@ -303,7 +307,7 @@ def assess_feature(feature: dict) -> dict:
         "status": status,
         "has_brand": has_brand,
         "excluded_chain_or_locator": chain_or_locator,
-        "brand_name": str(((brand.get("names") or {}).get("primary")) or ""),
+        "brand_name": brand_name,
         "category": str(props.get("basic_category") or (props.get("taxonomy") or {}).get("primary") or ""),
         "datasets": datasets,
         "provenance_reason": provenance_reason,
@@ -339,7 +343,7 @@ def audit(path: Path) -> dict:
         if result["status"] == "permanently_closed":
             counts["closed"] += 1
         if result["has_brand"]:
-            counts["excluded_branded"] += 1
+            counts["with_brand_metadata"] += 1
         if result["excluded_chain_or_locator"]:
             counts["excluded_chain_or_locator"] += 1
         if result["eligible"]:
@@ -384,6 +388,7 @@ def export_candidates(input_path: Path, output_path: Path) -> int:
                 "website": website if "://" in website else "https://" + website,
                 "website_normalized": host,
                 "name": result["name"],
+                "brand_name": result["brand_name"] or None,
                 "city": result["city"],
                 "region": "Gauteng",
                 "confidence": result["confidence"],
