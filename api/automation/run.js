@@ -294,6 +294,7 @@ module.exports = async function handler(req, res) {
   const protectedPreviewOperation =
     isTargetPreviewBranch &&
     (requestMode === "diagnostics" ||
+      requestMode === "verify" ||
       requestMode === "stage-worker" ||
       (requestMode === "prepare" && String(req.query?.strict || "").toLowerCase() === "true"));
   if (!authorised(req) && !protectedPreviewOperation) {
@@ -375,8 +376,9 @@ module.exports = async function handler(req, res) {
   const cutoffHour = Number(cutoffParts.hour || 0);
   const cutoffMinute = Number(cutoffParts.minute || 0);
   const isPreparation = requestMode === "prepare";
+  const isVerification = requestMode === "verify";
   const isIsolatedPreviewWorker = isTargetPreviewBranch && requestMode === "stage-worker";
-  if (!isPreparation && !isIsolatedPreviewWorker && (cutoffHour > 7 || (cutoffHour === 7 && cutoffMinute >= 30))) {
+  if (!isPreparation && !isVerification && !isIsolatedPreviewWorker && (cutoffHour > 7 || (cutoffHour === 7 && cutoffMinute >= 30))) {
     return res.status(200).json({
       success: true,
       productionWindowClosed: true,
@@ -400,6 +402,36 @@ module.exports = async function handler(req, res) {
   // A production cycle belongs to the SAST calendar day on which it starts.
   // Midnight SAST begins the new production day; 07:30 SAST is the reporting cutoff.
   const cycleDate = localDate;
+  if (isVerification) {
+    try {
+      const verificationInvocation = { used: 0, maxPerInvocation: 12 };
+      const verificationBatch = await processDiscoveryVerificationBatch(sql, cycleDate, {
+        claimPendingDiscoveryVerifications,
+        getDiscoveryVerificationCandidate,
+        reserveDiscoveryVerificationRequest,
+        updateDiscoveryVerification,
+        verifyHomepageCandidate
+      }, verificationInvocation);
+      return res.status(200).json({
+        success: true,
+        verificationOnly: true,
+        cycleDate,
+        verificationBatch,
+        dailyVerificationHttpRequestCount: await getDailyDiscoveryVerificationRequestCount(sql, cycleDate),
+        queueDepth: await getFreshQueueDepth(sql),
+        dailyQualifiedProspects: await getDailyQualifiedDiscoveryCount(sql, cycleDate),
+        requestLimitPerInvocation: 12,
+        requestLimitPerSastDay: 120
+      });
+    } catch (error) {
+      return res.status(200).json({
+        success: false,
+        verificationOnly: true,
+        cycleDate,
+        error: String(error?.message || error)
+      });
+    }
+  }
   try {
     await recoverStaleQueueItems(sql);
     await recoverStaleAutomationRuns(sql);
