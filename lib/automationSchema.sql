@@ -129,6 +129,27 @@ CREATE TABLE IF NOT EXISTS automation_discovery_backlog (
 CREATE INDEX IF NOT EXISTS automation_discovery_backlog_status_idx
   ON automation_discovery_backlog (status, created_at);
 
+CREATE TABLE IF NOT EXISTS automation_discovery_verification (
+    website_normalized TEXT PRIMARY KEY,
+    website TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','verifying','verified','manual_review','deferred','rejected')),
+    verified_name TEXT,
+    evidence JSONB NOT NULL DEFAULT '{}'::jsonb,
+    reason TEXT,
+    attempt_count INTEGER NOT NULL DEFAULT 0,
+    next_attempt_at TIMESTAMPTZ,
+    last_checked_at TIMESTAMPTZ,
+    verified_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+
+CREATE TABLE IF NOT EXISTS automation_discovery_verification_budget (
+    day_key DATE PRIMARY KEY,
+    request_count INTEGER NOT NULL DEFAULT 0 CHECK (request_count >= 0),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+
 CREATE TABLE IF NOT EXISTS automation_discovery_preparation_runs (
   id BIGSERIAL PRIMARY KEY,
   preparation_key TEXT NOT NULL UNIQUE,
