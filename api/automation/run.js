@@ -98,7 +98,7 @@ async function processDiscoveryVerificationBatch(sql, cycleDate, dependencies, s
   const remaining = Math.max(0, maxPerInvocation - state.used);
   if (!remaining) return { claimed: 0, verified: 0, manualReview: 0, deferred: 0, rejected: 0, requestCount: state.used };
   const claimed = await dependencies.claimPendingDiscoveryVerifications(sql, remaining);
-  const summary = { claimed: claimed.length, verified: 0, manualReview: 0, deferred: 0, rejected: 0, requestCount: state.used, results: [] };
+  const summary = { claimed: claimed.length, verified: 0, manualReview: 0, deferred: 0, pending: 0, rejected: 0, requestCount: state.used, results: [] };
   for (const item of claimed) {
     const candidate = await dependencies.getDiscoveryVerificationCandidate(sql, item.website_normalized);
     if (!candidate) {
@@ -109,19 +109,27 @@ async function processDiscoveryVerificationBatch(sql, cycleDate, dependencies, s
     }
     let result = await dependencies.verifyHomepageCandidate(candidate, {
       reserveRequest: async () => {
-        if (state.used >= maxPerInvocation) return false;
+        if (state.used >= maxPerInvocation) {
+          return { reserved: false, reason: "invocation_verification_budget_exhausted" };
+        }
         const reserved = await dependencies.reserveDiscoveryVerificationRequest(sql, cycleDate, 120);
-        if (reserved) state.used++;
-        return reserved;
+        if (reserved) {
+          state.used++;
+          return true;
+        }
+        return { reserved: false, reason: "daily_verification_budget_exhausted" };
       }
     });
-    if (result.status === "deferred" && Number(item.attempt_count || 0) >= 3) {
+    if (result.status === "deferred" && result.reason === "invocation_verification_budget_exhausted") {
+      result = { ...result, status: "pending" };
+    } else if (result.status === "deferred" && Number(item.attempt_count || 0) >= 3) {
       result = { ...result, status: "manual_review", reason: "verification_retry_limit_reached" };
     }
     await dependencies.updateDiscoveryVerification(sql, item.website_normalized, result);
     if (result.status === "verified") summary.verified++;
     else if (result.status === "manual_review") summary.manualReview++;
     else if (result.status === "deferred") summary.deferred++;
+    else if (result.status === "pending") summary.pending++;
     else summary.rejected++;
     summary.results.push({ website: candidate.website, status: result.status, reason: result.reason });
   }
