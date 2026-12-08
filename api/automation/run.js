@@ -73,7 +73,9 @@ async function filterDiscoveryDnsCandidates(candidates, options = {}) {
           reason: String(error?.code || "temporary_dns_error")
         });
       }
-      return candidate;
+      // A transient DNS failure is not evidence that a website is reachable.
+      // Defer it from eligible supply until a later bounded retry succeeds.
+      return null;
     }
   };
 
