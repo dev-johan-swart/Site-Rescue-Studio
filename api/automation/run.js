@@ -91,6 +91,41 @@ async function filterDiscoveryDnsCandidates(candidates, options = {}) {
 }
 
 
+
+async function processDiscoveryVerificationBatch(sql, cycleDate, dependencies, state = {}) {
+  const maxPerInvocation = Math.max(1, Math.min(Number(state.maxPerInvocation) || 12, 12));
+  state.used = Number(state.used || 0);
+  const remaining = Math.max(0, maxPerInvocation - state.used);
+  if (!remaining) return { claimed: 0, verified: 0, manualReview: 0, deferred: 0, rejected: 0, requestCount: state.used };
+  const claimed = await dependencies.claimPendingDiscoveryVerifications(sql, remaining);
+  const summary = { claimed: claimed.length, verified: 0, manualReview: 0, deferred: 0, rejected: 0, requestCount: state.used, results: [] };
+  for (const item of claimed) {
+    const candidate = await dependencies.getDiscoveryVerificationCandidate(sql, item.website_normalized);
+    if (!candidate) {
+      const result = { status: "rejected", reason: "backlog_candidate_missing", evidence: {} };
+      await dependencies.updateDiscoveryVerification(sql, item.website_normalized, result);
+      summary.rejected++;
+      continue;
+    }
+    const result = await dependencies.verifyHomepageCandidate(candidate, {
+      reserveRequest: async () => {
+        if (state.used >= maxPerInvocation) return false;
+        const reserved = await dependencies.reserveDiscoveryVerificationRequest(sql, cycleDate, 120);
+        if (reserved) state.used++;
+        return reserved;
+      }
+    });
+    await dependencies.updateDiscoveryVerification(sql, item.website_normalized, result);
+    if (result.status === "verified") summary.verified++;
+    else if (result.status === "manual_review") summary.manualReview++;
+    else if (result.status === "deferred") summary.deferred++;
+    else summary.rejected++;
+    summary.results.push({ website: candidate.website, status: result.status, reason: result.reason });
+  }
+  summary.requestCount = state.used;
+  return summary;
+}
+
 function normalizeProviderDayKey(value) {
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     return value.toISOString().slice(0, 10);
@@ -164,6 +199,11 @@ module.exports = async function handler(req, res) {
   let getLatestStrictDiscoveryPreparationRun;
   let MIN_OPERATIONAL_SCAN_QUEUE_DEPTH;
   let isOperationalScanQueueReady;
+  let claimPendingDiscoveryVerifications;
+  let getDiscoveryVerificationCandidate;
+  let reserveDiscoveryVerificationRequest;
+  let updateDiscoveryVerification;
+  let getDailyDiscoveryVerificationRequestCount;
 
   try {
     ({ qualifyProspect } = require("../../lib/prospectQualification"));
@@ -210,7 +250,12 @@ module.exports = async function handler(req, res) {
       recordDiscoveryPreparationRun,
       getLatestStrictDiscoveryPreparationRun,
       MIN_OPERATIONAL_SCAN_QUEUE_DEPTH,
-      isOperationalScanQueueReady
+      isOperationalScanQueueReady,
+      claimPendingDiscoveryVerifications,
+      getDiscoveryVerificationCandidate,
+      reserveDiscoveryVerificationRequest,
+      updateDiscoveryVerification,
+      getDailyDiscoveryVerificationRequestCount
     } = require("../../lib/automationStore"));
   } catch (error) {
     const message = String(error?.message || error);
@@ -249,6 +294,7 @@ module.exports = async function handler(req, res) {
   }
 
   const sql = getSql();
+  const { verifyHomepageCandidate } = require("../../lib/discoveryHomepageVerification");
 
   // Read-only, authenticated target verification. This deliberately returns
   // only the database hostname/name and deployment commit, never credentials.
@@ -379,7 +425,13 @@ module.exports = async function handler(req, res) {
     const maxAttempts = 3;
     const maxPreparationMs = 180000;
     const startedAt = Date.now();
+    const verificationInvocation = { used: 0, maxPerInvocation: 12 };
     let queueDepth = await getFreshQueueDepth(sql);
+    const initialVerification = await processDiscoveryVerificationBatch(sql, cycleDate, {
+      claimPendingDiscoveryVerifications, getDiscoveryVerificationCandidate,
+      reserveDiscoveryVerificationRequest, updateDiscoveryVerification, verifyHomepageCandidate
+    }, verificationInvocation);
+    queueDepth = await getFreshQueueDepth(sql);
     const queueDepthBeforePreparation = queueDepth;
     const attempts = [];
     const dailyQualifiedTarget = 60;
@@ -538,6 +590,10 @@ module.exports = async function handler(req, res) {
         );
         backlogDiagnostics.identityOrGeographyRejected = qualificationRejected.length;
         backlogDiagnostics.qualificationRejectedSamples = qualificationRejected.slice(0, 20);
+        const verification = await processDiscoveryVerificationBatch(sql, cycleDate, {
+          claimPendingDiscoveryVerifications, getDiscoveryVerificationCandidate,
+          reserveDiscoveryVerificationRequest, updateDiscoveryVerification, verifyHomepageCandidate
+        }, verificationInvocation);
         const promoted = queueDepth < target
           ? await promoteFreshBacklogToQueue(sql, target - queueDepth, "discovery_backlog")
           : [];
@@ -552,6 +608,7 @@ module.exports = async function handler(req, res) {
           providerErrors: discovery.errors || [],
           httpRequests: discovery.httpRequests || [],
           dnsQualification: dnsQualification.diagnostics,
+          homepageVerification: verification,
           backlogDiagnostics,
           newlyQueued: promoted.length
         });
@@ -603,6 +660,8 @@ module.exports = async function handler(req, res) {
       dailyQualifiedProspects,
       dailyQualifiedTarget,
       dailyHttpRequestCount,
+      dailyVerificationHttpRequestCount: await getDailyDiscoveryVerificationRequestCount(sql, cycleDate),
+      homepageVerification: initialVerification,
       dailyQualifiedTargetReached,
       readinessPassed,
       strictReadiness,
