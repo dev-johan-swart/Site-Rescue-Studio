@@ -107,7 +107,7 @@ async function processDiscoveryVerificationBatch(sql, cycleDate, dependencies, s
       summary.rejected++;
       continue;
     }
-    const result = await dependencies.verifyHomepageCandidate(candidate, {
+    let result = await dependencies.verifyHomepageCandidate(candidate, {
       reserveRequest: async () => {
         if (state.used >= maxPerInvocation) return false;
         const reserved = await dependencies.reserveDiscoveryVerificationRequest(sql, cycleDate, 120);
@@ -115,6 +115,9 @@ async function processDiscoveryVerificationBatch(sql, cycleDate, dependencies, s
         return reserved;
       }
     });
+    if (result.status === "deferred" && Number(item.attempt_count || 0) >= 3) {
+      result = { ...result, status: "manual_review", reason: "verification_retry_limit_reached" };
+    }
     await dependencies.updateDiscoveryVerification(sql, item.website_normalized, result);
     if (result.status === "verified") summary.verified++;
     else if (result.status === "manual_review") summary.manualReview++;
