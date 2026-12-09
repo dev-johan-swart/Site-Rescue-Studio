@@ -1046,5 +1046,6 @@ module.exports.isAllowedScannedDestination = isAllowedScannedDestination;
 module.exports.filterMyCityInfoDnsCandidates = filterDiscoveryDnsCandidates;
 
 module.exports.normalizeProviderDayKey = normalizeProviderDayKey;
+module.exports.processDiscoveryVerificationBatch = processDiscoveryVerificationBatch;
 
 module.exports.qualifyDiscoveryCandidate = qualifyDiscoveryCandidate;
