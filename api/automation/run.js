@@ -96,10 +96,30 @@ async function processDiscoveryVerificationBatch(sql, cycleDate, dependencies, s
   const maxPerInvocation = Math.max(1, Math.min(Number(state.maxPerInvocation) || 12, 12));
   state.used = Number(state.used || 0);
   const remaining = Math.max(0, maxPerInvocation - state.used);
-  if (!remaining) return { claimed: 0, verified: 0, manualReview: 0, deferred: 0, rejected: 0, requestCount: state.used };
-  const claimed = await dependencies.claimPendingDiscoveryVerifications(sql, remaining);
+  if (!remaining) return { claimed: 0, verified: 0, manualReview: 0, deferred: 0, pending: 0, rejected: 0, requestCount: state.used };
+  // Check the durable daily HTTP allowance before claiming records. When the
+  // day is exhausted, leave pending work untouched for the next SAST day.
+  state.dailyUsed = Math.max(
+    Number(state.dailyUsed || 0),
+    Number(await dependencies.getDailyRequestCount(sql, cycleDate) || 0)
+  );
+  const dailyRemaining = Math.max(0, 120 - state.dailyUsed);
+  if (!dailyRemaining) {
+    return { claimed: 0, verified: 0, manualReview: 0, deferred: 0, pending: 0, rejected: 0, requestCount: state.used, dailyBudgetExhausted: true };
+  }
+  const claimed = await dependencies.claimPendingDiscoveryVerifications(sql, Math.min(remaining, dailyRemaining));
   const summary = { claimed: claimed.length, verified: 0, manualReview: 0, deferred: 0, pending: 0, rejected: 0, requestCount: state.used, results: [] };
-  for (const item of claimed) {
+  for (let index = 0; index < claimed.length; index++) {
+    const item = claimed[index];
+    if (state.dailyUsed >= 120) {
+      for (const pendingItem of claimed.slice(index)) {
+        await dependencies.updateDiscoveryVerification(sql, pendingItem.website_normalized, {
+          status: "pending", reason: "daily_verification_budget_exhausted", evidence: {}
+        });
+        summary.pending++;
+      }
+      break;
+    }
     const candidate = await dependencies.getDiscoveryVerificationCandidate(sql, item.website_normalized);
     if (!candidate) {
       const result = { status: "rejected", reason: "backlog_candidate_missing", evidence: {} };
@@ -112,15 +132,22 @@ async function processDiscoveryVerificationBatch(sql, cycleDate, dependencies, s
         if (state.used >= maxPerInvocation) {
           return { reserved: false, reason: "invocation_verification_budget_exhausted" };
         }
+        if (state.dailyUsed >= 120) {
+          return { reserved: false, reason: "daily_verification_budget_exhausted" };
+        }
         const reserved = await dependencies.reserveDiscoveryVerificationRequest(sql, cycleDate, 120);
         if (reserved) {
           state.used++;
+          state.dailyUsed++;
           return true;
         }
         return { reserved: false, reason: "daily_verification_budget_exhausted" };
       }
     });
-    if (result.status === "deferred" && result.reason === "invocation_verification_budget_exhausted") {
+    if (result.status === "deferred" && (
+      result.reason === "invocation_verification_budget_exhausted" ||
+      result.reason === "daily_verification_budget_exhausted"
+    )) {
       result = { ...result, status: "pending" };
     } else if (result.status === "deferred" && Number(item.attempt_count || 0) >= 3) {
       result = { ...result, status: "manual_review", reason: "verification_retry_limit_reached" };
@@ -132,6 +159,15 @@ async function processDiscoveryVerificationBatch(sql, cycleDate, dependencies, s
     else if (result.status === "pending") summary.pending++;
     else summary.rejected++;
     summary.results.push({ website: candidate.website, status: result.status, reason: result.reason });
+    if (result.reason === "daily_verification_budget_exhausted") {
+      for (const pendingItem of claimed.slice(index + 1)) {
+        await dependencies.updateDiscoveryVerification(sql, pendingItem.website_normalized, {
+          status: "pending", reason: "daily_verification_budget_exhausted", evidence: {}
+        });
+        summary.pending++;
+      }
+      break;
+    }
   }
   summary.requestCount = state.used;
   return summary;
@@ -410,7 +446,8 @@ module.exports = async function handler(req, res) {
         getDiscoveryVerificationCandidate,
         reserveDiscoveryVerificationRequest,
         updateDiscoveryVerification,
-        verifyHomepageCandidate
+        verifyHomepageCandidate,
+        getDailyRequestCount: getDailyDiscoveryVerificationRequestCount
       }, verificationInvocation);
       return res.status(200).json({
         success: true,
@@ -472,7 +509,8 @@ module.exports = async function handler(req, res) {
     let queueDepth = await getFreshQueueDepth(sql);
     const initialVerification = await processDiscoveryVerificationBatch(sql, cycleDate, {
       claimPendingDiscoveryVerifications, getDiscoveryVerificationCandidate,
-      reserveDiscoveryVerificationRequest, updateDiscoveryVerification, verifyHomepageCandidate
+      reserveDiscoveryVerificationRequest, updateDiscoveryVerification, verifyHomepageCandidate,
+      getDailyRequestCount: getDailyDiscoveryVerificationRequestCount
     }, verificationInvocation);
     queueDepth = await getFreshQueueDepth(sql);
     const queueDepthBeforePreparation = queueDepth;
@@ -635,7 +673,8 @@ module.exports = async function handler(req, res) {
         backlogDiagnostics.qualificationRejectedSamples = qualificationRejected.slice(0, 20);
         const verification = await processDiscoveryVerificationBatch(sql, cycleDate, {
           claimPendingDiscoveryVerifications, getDiscoveryVerificationCandidate,
-          reserveDiscoveryVerificationRequest, updateDiscoveryVerification, verifyHomepageCandidate
+          reserveDiscoveryVerificationRequest, updateDiscoveryVerification, verifyHomepageCandidate,
+          getDailyRequestCount: getDailyDiscoveryVerificationRequestCount
         }, verificationInvocation);
         const promoted = queueDepth < target
           ? await promoteFreshBacklogToQueue(sql, target - queueDepth, "discovery_backlog")
