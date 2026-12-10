@@ -1,5 +1,7 @@
 const dns = require("node:dns").promises;
 const { normalizeWebsite } = require("../../lib/discoveryUrl");
+const { qualifyDiscoveryCandidate } = require("../../lib/discoveryCandidateQualification");
+const { shouldContinueDiscoveryPreparation, isDiscoveryPreparationReady } = require("../../lib/discoveryPreparationReadiness");
 
 async function filterDiscoveryDnsCandidates(candidates, options = {}) {
   const resolve4 = options.resolve4 || dns.resolve4.bind(dns);
@@ -71,7 +73,9 @@ async function filterDiscoveryDnsCandidates(candidates, options = {}) {
           reason: String(error?.code || "temporary_dns_error")
         });
       }
-      return candidate;
+      // A transient DNS failure is not evidence that a website is reachable.
+      // Defer it from eligible supply until a later bounded retry succeeds.
+      return null;
     }
   };
 
@@ -87,6 +91,88 @@ async function filterDiscoveryDnsCandidates(candidates, options = {}) {
 }
 
 
+
+async function processDiscoveryVerificationBatch(sql, cycleDate, dependencies, state = {}) {
+  const maxPerInvocation = Math.max(1, Math.min(Number(state.maxPerInvocation) || 12, 12));
+  state.used = Number(state.used || 0);
+  const remaining = Math.max(0, maxPerInvocation - state.used);
+  if (!remaining) return { claimed: 0, verified: 0, manualReview: 0, deferred: 0, pending: 0, rejected: 0, requestCount: state.used };
+  // Check the durable daily HTTP allowance before claiming records. When the
+  // day is exhausted, leave pending work untouched for the next SAST day.
+  state.dailyUsed = Math.max(
+    Number(state.dailyUsed || 0),
+    Number(await dependencies.getDailyRequestCount(sql, cycleDate) || 0)
+  );
+  const dailyRemaining = Math.max(0, 120 - state.dailyUsed);
+  if (!dailyRemaining) {
+    return { claimed: 0, verified: 0, manualReview: 0, deferred: 0, pending: 0, rejected: 0, requestCount: state.used, dailyBudgetExhausted: true };
+  }
+  const claimed = await dependencies.claimPendingDiscoveryVerifications(sql, Math.min(remaining, dailyRemaining));
+  const summary = { claimed: claimed.length, verified: 0, manualReview: 0, deferred: 0, pending: 0, rejected: 0, requestCount: state.used, results: [] };
+  for (let index = 0; index < claimed.length; index++) {
+    const item = claimed[index];
+    if (state.dailyUsed >= 120) {
+      for (const pendingItem of claimed.slice(index)) {
+        await dependencies.updateDiscoveryVerification(sql, pendingItem.website_normalized, {
+          status: "pending", reason: "daily_verification_budget_exhausted", evidence: {}
+        });
+        summary.pending++;
+      }
+      break;
+    }
+    const candidate = await dependencies.getDiscoveryVerificationCandidate(sql, item.website_normalized);
+    if (!candidate) {
+      const result = { status: "rejected", reason: "backlog_candidate_missing", evidence: {} };
+      await dependencies.updateDiscoveryVerification(sql, item.website_normalized, result);
+      summary.rejected++;
+      continue;
+    }
+    let result = await dependencies.verifyHomepageCandidate(candidate, {
+      reserveRequest: async () => {
+        if (state.used >= maxPerInvocation) {
+          return { reserved: false, reason: "invocation_verification_budget_exhausted" };
+        }
+        if (state.dailyUsed >= 120) {
+          return { reserved: false, reason: "daily_verification_budget_exhausted" };
+        }
+        const reserved = await dependencies.reserveDiscoveryVerificationRequest(sql, cycleDate, 120);
+        if (reserved) {
+          state.used++;
+          state.dailyUsed++;
+          return true;
+        }
+        return { reserved: false, reason: "daily_verification_budget_exhausted" };
+      }
+    });
+    if (result.status === "deferred" && (
+      result.reason === "invocation_verification_budget_exhausted" ||
+      result.reason === "daily_verification_budget_exhausted"
+    )) {
+      result = { ...result, status: "pending" };
+    } else if (result.status === "deferred" && Number(item.attempt_count || 0) >= 3) {
+      result = { ...result, status: "manual_review", reason: "verification_retry_limit_reached" };
+    }
+    await dependencies.updateDiscoveryVerification(sql, item.website_normalized, result);
+    if (result.status === "verified") summary.verified++;
+    else if (result.status === "manual_review") summary.manualReview++;
+    else if (result.status === "deferred") summary.deferred++;
+    else if (result.status === "pending") summary.pending++;
+    else summary.rejected++;
+    summary.results.push({ website: candidate.website, status: result.status, reason: result.reason });
+    if (result.reason === "daily_verification_budget_exhausted") {
+      for (const pendingItem of claimed.slice(index + 1)) {
+        await dependencies.updateDiscoveryVerification(sql, pendingItem.website_normalized, {
+          status: "pending", reason: "daily_verification_budget_exhausted", evidence: {}
+        });
+        summary.pending++;
+      }
+      break;
+    }
+  }
+  summary.requestCount = state.used;
+  return summary;
+}
+
 function normalizeProviderDayKey(value) {
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     return value.toISOString().slice(0, 10);
@@ -97,18 +183,8 @@ function normalizeProviderDayKey(value) {
   return Number.isNaN(parsed.getTime()) ? raw.slice(0, 10) : parsed.toISOString().slice(0, 10);
 }
 
-function isAllowedScannedDestination(scanData, originalWebsite) {
-  const destination = scanData?.finalUrl || scanData?.url || originalWebsite;
-  if (!normalizeWebsite(destination)) return false;
-  try {
-    const path = new URL(String(destination)).pathname.toLowerCase();
-    // A product/category listing is not a business homepage or service site.
-    if (/\/(?:product-category|category)\//.test(path)) return false;
-  } catch {
-    return false;
-  }
-  return true;
-}
+
+const { isAllowedScannedDestination } = require("../../lib/scannedDestination");
 
 let dep0169TraceAttached = false;
 
@@ -141,8 +217,10 @@ module.exports = async function handler(req, res) {
   let getQueueDepth;
   let getFreshQueueDepth;
   let getDailyScannedCount;
+  let getDailyQualifiedDiscoveryCount;
   let recoverStaleAutomationRuns;
   let claimNextDailyRun;
+  let getDiscoveryStageState;
   let setDiscoveryStageState;
   let getDiscoveryProviderPageState;
   let getDiscoveryProviderState;
@@ -151,6 +229,8 @@ module.exports = async function handler(req, res) {
   let addDiscoveryBacklogCandidates;
   let promoteFreshBacklogToQueue;
   let reserveDiscoveryProvider;
+  let reserveDiscoveryHttpRequest;
+  let getDailyDiscoveryHttpRequestCount;
   let recordDiscoveryProviderSuccess;
   let recordDiscoveryProviderFailure;
   let completeQueueItem;
@@ -162,6 +242,15 @@ module.exports = async function handler(req, res) {
   let recoverStaleQueueItems;
   let markExhaustedFailures;
   let saveDiscoveryMetadataToProspect;
+  let recordDiscoveryPreparationRun;
+  let getLatestStrictDiscoveryPreparationRun;
+  let MIN_OPERATIONAL_SCAN_QUEUE_DEPTH;
+  let isOperationalScanQueueReady;
+  let claimPendingDiscoveryVerifications;
+  let getDiscoveryVerificationCandidate;
+  let reserveDiscoveryVerificationRequest;
+  let updateDiscoveryVerification;
+  let getDailyDiscoveryVerificationRequestCount;
 
   try {
     ({ qualifyProspect } = require("../../lib/prospectQualification"));
@@ -180,8 +269,10 @@ module.exports = async function handler(req, res) {
       getQueueDepth,
       getFreshQueueDepth,
       getDailyScannedCount,
+      getDailyQualifiedDiscoveryCount,
       recoverStaleAutomationRuns,
       claimNextDailyRun,
+      getDiscoveryStageState,
       setDiscoveryStageState,
       getDiscoveryProviderPageState,
       getDiscoveryProviderState,
@@ -190,6 +281,8 @@ module.exports = async function handler(req, res) {
       addDiscoveryBacklogCandidates,
       promoteFreshBacklogToQueue,
       reserveDiscoveryProvider,
+      reserveDiscoveryHttpRequest,
+      getDailyDiscoveryHttpRequestCount,
       recordDiscoveryProviderSuccess,
       recordDiscoveryProviderFailure,
       completeQueueItem,
@@ -200,7 +293,16 @@ module.exports = async function handler(req, res) {
       finishRun,
       recoverStaleQueueItems,
       markExhaustedFailures,
-      saveDiscoveryMetadataToProspect
+      saveDiscoveryMetadataToProspect,
+      recordDiscoveryPreparationRun,
+      getLatestStrictDiscoveryPreparationRun,
+      MIN_OPERATIONAL_SCAN_QUEUE_DEPTH,
+      isOperationalScanQueueReady,
+      claimPendingDiscoveryVerifications,
+      getDiscoveryVerificationCandidate,
+      reserveDiscoveryVerificationRequest,
+      updateDiscoveryVerification,
+      getDailyDiscoveryVerificationRequestCount
     } = require("../../lib/automationStore"));
   } catch (error) {
     const message = String(error?.message || error);
@@ -216,7 +318,22 @@ module.exports = async function handler(req, res) {
     });
   }
 
-  if (!authorised(req)) {
+  const requestMode = String(req.query?.mode || "").toLowerCase();
+  const isTargetPreviewBranch =
+    process.env.VERCEL_ENV === "preview" &&
+    process.env.VERCEL_GIT_COMMIT_REF === "fix/discovery-supply-readiness-110-v2" &&
+    Boolean(process.env.VERCEL_GIT_COMMIT_SHA);
+  // Preview deployments are protected by Vercel Authentication. Permit
+  // read-only diagnostics, strict staging preparation, and an explicitly
+  // named staging-only worker batch on this one feature branch. Production
+  // and every other branch still require the cron bearer secret.
+  const protectedPreviewOperation =
+    isTargetPreviewBranch &&
+    (requestMode === "diagnostics" ||
+      requestMode === "verify" ||
+      requestMode === "stage-worker" ||
+      (requestMode === "prepare" && String(req.query?.strict || "").toLowerCase() === "true"));
+  if (!authorised(req) && !protectedPreviewOperation) {
     console.warn("Automation cron rejected.", {
       method: req.method,
       userAgent: req.headers?.["user-agent"] || null
@@ -225,6 +342,33 @@ module.exports = async function handler(req, res) {
   }
 
   const sql = getSql();
+  const { verifyHomepageCandidate } = require("../../lib/discoveryHomepageVerification");
+
+  // Read-only, authenticated target verification. This deliberately returns
+  // only the database hostname/name and deployment commit, never credentials.
+  // It exits before schema setup, stale recovery, provider budgets or writes.
+  if (String(req.query?.mode || "").toLowerCase() === "diagnostics") {
+    try {
+      const databaseUrl = new URL(process.env.DATABASE_URL || "");
+      const connectedRows = await sql`SELECT current_database() AS database_name`;
+      return res.status(200).json({
+        success: true,
+        diagnosticsOnly: true,
+        databaseHost: databaseUrl.hostname.toLowerCase(),
+        configuredDatabaseName: decodeURIComponent(databaseUrl.pathname.startsWith("/") ? databaseUrl.pathname.slice(1) : databaseUrl.pathname),
+        connectedDatabaseName: connectedRows[0]?.database_name || null,
+        deploymentCommit: process.env.VERCEL_GIT_COMMIT_SHA || null,
+        vercelRegion: process.env.VERCEL_REGION || null
+      });
+    } catch (error) {
+      return res.status(200).json({
+        success: false,
+        diagnosticsOnly: true,
+        error: String(error?.message || error)
+      });
+    }
+  }
+
   const runtimeDiagnostics = {
     nodeVersion: process.version,
     vercelRegion: process.env.VERCEL_REGION || null,
@@ -267,8 +411,10 @@ module.exports = async function handler(req, res) {
   }, {});
   const cutoffHour = Number(cutoffParts.hour || 0);
   const cutoffMinute = Number(cutoffParts.minute || 0);
-  const isPreparation = String(req.query?.mode || "").toLowerCase() === "prepare";
-  if (!isPreparation && (cutoffHour > 7 || (cutoffHour === 7 && cutoffMinute >= 30))) {
+  const isPreparation = requestMode === "prepare";
+  const isVerification = requestMode === "verify";
+  const isIsolatedPreviewWorker = isTargetPreviewBranch && requestMode === "stage-worker";
+  if (!isPreparation && !isVerification && !isIsolatedPreviewWorker && (cutoffHour > 7 || (cutoffHour === 7 && cutoffMinute >= 30))) {
     return res.status(200).json({
       success: true,
       productionWindowClosed: true,
@@ -292,6 +438,37 @@ module.exports = async function handler(req, res) {
   // A production cycle belongs to the SAST calendar day on which it starts.
   // Midnight SAST begins the new production day; 07:30 SAST is the reporting cutoff.
   const cycleDate = localDate;
+  if (isVerification) {
+    try {
+      const verificationInvocation = { used: 0, maxPerInvocation: 12 };
+      const verificationBatch = await processDiscoveryVerificationBatch(sql, cycleDate, {
+        claimPendingDiscoveryVerifications,
+        getDiscoveryVerificationCandidate,
+        reserveDiscoveryVerificationRequest,
+        updateDiscoveryVerification,
+        verifyHomepageCandidate,
+        getDailyRequestCount: getDailyDiscoveryVerificationRequestCount
+      }, verificationInvocation);
+      return res.status(200).json({
+        success: true,
+        verificationOnly: true,
+        cycleDate,
+        verificationBatch,
+        dailyVerificationHttpRequestCount: await getDailyDiscoveryVerificationRequestCount(sql, cycleDate),
+        queueDepth: await getFreshQueueDepth(sql),
+        dailyQualifiedProspects: await getDailyQualifiedDiscoveryCount(sql, cycleDate),
+        requestLimitPerInvocation: 12,
+        requestLimitPerSastDay: 120
+      });
+    } catch (error) {
+      return res.status(200).json({
+        success: false,
+        verificationOnly: true,
+        cycleDate,
+        error: String(error?.message || error)
+      });
+    }
+  }
   try {
     await recoverStaleQueueItems(sql);
     await recoverStaleAutomationRuns(sql);
@@ -308,6 +485,7 @@ module.exports = async function handler(req, res) {
     const target = 110;
     const dailyLimit = Math.max(1, Math.min(Number(process.env.AUTOMATION_DISCOVERY_DAILY_LIMIT || 12), 12));
     const preparationProviderDailyLimits = {
+      overture: dailyLimit,
       pretoriaeast: dailyLimit,
       ccbc: dailyLimit,
       openstreetmap: dailyLimit,
@@ -327,12 +505,25 @@ module.exports = async function handler(req, res) {
     const maxAttempts = 3;
     const maxPreparationMs = 180000;
     const startedAt = Date.now();
+    const verificationInvocation = { used: 0, maxPerInvocation: 12 };
     let queueDepth = await getFreshQueueDepth(sql);
+    const initialVerification = await processDiscoveryVerificationBatch(sql, cycleDate, {
+      claimPendingDiscoveryVerifications, getDiscoveryVerificationCandidate,
+      reserveDiscoveryVerificationRequest, updateDiscoveryVerification, verifyHomepageCandidate,
+      getDailyRequestCount: getDailyDiscoveryVerificationRequestCount
+    }, verificationInvocation);
+    queueDepth = await getFreshQueueDepth(sql);
+    const queueDepthBeforePreparation = queueDepth;
     const attempts = [];
-    // Every preparation cycle starts with the highest-priority local market.
-    // It then widens to Gauteng and national coverage only if the reserve is still short.
-    let stageId = "pretoria_centurion";
-    await setDiscoveryStageState(sql, stageId);
+    const dailyQualifiedTarget = 60;
+    let dailyQualifiedProspects = await getDailyQualifiedDiscoveryCount(sql, cycleDate);
+    // Resume from the durable stage cursor. Keep the local-first sequence on
+    // first use, but do not restart there on every preparation invocation.
+    let stageId = await getDiscoveryStageState(sql);
+    if (!["pretoria_centurion", "gauteng", "south_africa"].includes(stageId)) {
+      stageId = "pretoria_centurion";
+      await setDiscoveryStageState(sql, stageId);
+    }
 
     // Seed the durable local reserve first. This is independent of live
     // discovery providers and uses the same dedupe/backlog path as all other
@@ -350,11 +541,10 @@ module.exports = async function handler(req, res) {
           "local_reserve",
           true
         );
-        const promoted = await promoteFreshBacklogToQueue(
-          sql,
-          Math.max(target - queueDepth, 0),
-          "local_reserve"
-        );
+        // Local reserve entries are seed URLs without the business identity
+        // and locality evidence required for a qualified fresh prospect. Keep
+        // them in the audit backlog, but never promote them into the scan queue.
+        const promoted = [];
         queueDepth = await getFreshQueueDepth(sql);
         attempts.push({
           source: "local_reserve",
@@ -379,11 +569,23 @@ module.exports = async function handler(req, res) {
         });
       }
     }
-    for (let attemptNumber = 0; queueDepth < target && attemptNumber < maxAttempts; attemptNumber++) {
+    for (
+      let attemptNumber = 0;
+      shouldContinueDiscoveryPreparation({
+        queueDepth,
+        queueTarget: target,
+        dailyQualifiedProspects,
+        dailyQualifiedTarget
+      }) && attemptNumber < maxAttempts;
+      attemptNumber++
+    ) {
       if (Date.now() - startedAt >= maxPreparationMs) break;
-      const promoted = await promoteFreshBacklogToQueue(sql, target - queueDepth, "discovery_backlog");
-      queueDepth = await getFreshQueueDepth(sql);
-      if (queueDepth >= target) break;
+      // Keep the queue capped at its configured reserve. When it is full,
+      // discovery can still add qualified backlog prospects for the daily goal.
+      if (queueDepth < target) {
+        await promoteFreshBacklogToQueue(sql, target - queueDepth, "discovery_backlog");
+        queueDepth = await getFreshQueueDepth(sql);
+      }
       const stage = getDiscoveryStage(stageId);
       if (stage.id === "international" && String(process.env.AUTOMATION_ENABLE_INTERNATIONAL_DISCOVERY || "").toLowerCase() !== "true") {
         stageId = nextEnabledDiscoveryStageId(stage.id);
@@ -393,11 +595,18 @@ module.exports = async function handler(req, res) {
       try {
         const discovery = await discoverWithProviders({
           stage,
-          queries: providerQueries(new Date(), stage.queries, Date.now() + attemptNumber),
-          maxCandidates: 20,
+          queries: providerQueries(new Date(), stage.queries, attemptNumber * 2),
+          maxCandidates: 45,
           providerStartOffset: preparationProviderStartOffset(attemptNumber),
           providerOrder: preparationProviderOrderForStage(stage.id),
           providerPageOffset: attemptNumber,
+          reserveHttpRequest: provider => reserveDiscoveryHttpRequest(
+            sql,
+            provider,
+            null,
+            cycleDate,
+            null
+          ),
           getProviderPageState: async (provider, pageCount) => getDiscoveryProviderPageState(sql, provider, pageCount, stage.id),
           recordProviderPageResult: async (provider, page, pageCount, hasFreshCandidates) =>
             recordDiscoveryProviderPageResult(sql, provider, page, pageCount, hasFreshCandidates, stage.id),
@@ -438,7 +647,21 @@ module.exports = async function handler(req, res) {
           recordSuccess: provider => recordDiscoveryProviderSuccess(sql, provider),
           recordFailure: (provider, error) => recordDiscoveryProviderFailure(sql, provider, error)
         });
-        const dnsQualification = await filterDiscoveryDnsCandidates(discovery.candidates);
+        const identityQualified = [];
+        const qualificationRejected = [];
+        for (const candidate of discovery.candidates || []) {
+          const qualification = qualifyDiscoveryCandidate(candidate, discovery.provider);
+          if (!qualification.eligible) {
+            qualificationRejected.push({
+              website: candidate?.website || null,
+              provider: candidate?.provider || discovery.provider,
+              reason: qualification.reason
+            });
+            continue;
+          }
+          identityQualified.push(qualification.candidate);
+        }
+        const dnsQualification = await filterDiscoveryDnsCandidates(identityQualified);
         const backlogDiagnostics = await addDiscoveryBacklogCandidates(
           sql,
           dnsQualification.candidates,
@@ -446,8 +669,18 @@ module.exports = async function handler(req, res) {
           stage.id,
           true
         );
-        const promoted = await promoteFreshBacklogToQueue(sql, Math.max(target - queueDepth, 0), "discovery_backlog");
+        backlogDiagnostics.identityOrGeographyRejected = qualificationRejected.length;
+        backlogDiagnostics.qualificationRejectedSamples = qualificationRejected.slice(0, 20);
+        const verification = await processDiscoveryVerificationBatch(sql, cycleDate, {
+          claimPendingDiscoveryVerifications, getDiscoveryVerificationCandidate,
+          reserveDiscoveryVerificationRequest, updateDiscoveryVerification, verifyHomepageCandidate,
+          getDailyRequestCount: getDailyDiscoveryVerificationRequestCount
+        }, verificationInvocation);
+        const promoted = queueDepth < target
+          ? await promoteFreshBacklogToQueue(sql, target - queueDepth, "discovery_backlog")
+          : [];
         queueDepth = await getFreshQueueDepth(sql);
+        dailyQualifiedProspects = await getDailyQualifiedDiscoveryCount(sql, cycleDate);
         attempts.push({
           stage: stage.id,
           provider: discovery.provider,
@@ -455,7 +688,9 @@ module.exports = async function handler(req, res) {
           extractionTelemetry: discovery.telemetry || null,
           providerAttempts: discovery.attempts || [],
           providerErrors: discovery.errors || [],
+          httpRequests: discovery.httpRequests || [],
           dnsQualification: dnsQualification.diagnostics,
+          homepageVerification: verification,
           backlogDiagnostics,
           newlyQueued: promoted.length
         });
@@ -465,14 +700,38 @@ module.exports = async function handler(req, res) {
           status: "failed",
           message: String(error?.message || error),
           providerAttempts: Array.isArray(error?.attempts) ? error.attempts : [],
-          providerErrors: Array.isArray(error?.providerErrors) ? error.providerErrors : []
+          providerErrors: Array.isArray(error?.providerErrors) ? error.providerErrors : [],
+          httpRequests: Array.isArray(error?.httpRequests) ? error.httpRequests : []
         });
       }
       stageId = nextEnabledDiscoveryStageId(stage.id);
       await setDiscoveryStageState(sql, stageId);
     }
+    dailyQualifiedProspects = await getDailyQualifiedDiscoveryCount(sql, cycleDate);
+    const dailyHttpRequestCount = await getDailyDiscoveryHttpRequestCount(sql, cycleDate);
     const targetReached = queueDepth >= target;
+    const dailyQualifiedTargetReached = dailyQualifiedProspects >= dailyQualifiedTarget;
+    const readinessPassed = isDiscoveryPreparationReady({
+      queueDepth,
+      queueTarget: target,
+      dailyQualifiedProspects,
+      dailyQualifiedTarget
+    });
     const supplyStatus = targetReached ? "target_reached" : queueDepth > 0 ? "partial" : "empty";
+    const strictReadiness = String(req.query?.strict || "").toLowerCase() === "true";
+    const preparationTelemetry = await recordDiscoveryPreparationRun(sql, {
+      preparationKey: require("node:crypto").randomUUID(),
+      cycleDate,
+      status: supplyStatus,
+      target,
+      queueDepthBefore: queueDepthBeforePreparation,
+      queueDepthAfter: queueDepth,
+      readinessPassed,
+      strictCheck: strictReadiness,
+      attempts,
+      startedAt: new Date(startedAt).toISOString(),
+      completedAt: new Date().toISOString()
+    });
     return res.status(200).json({
       success: true,
       preparationOnly: true,
@@ -480,6 +739,16 @@ module.exports = async function handler(req, res) {
       queueDepth,
       target,
       targetReached,
+      dailyQualifiedProspects,
+      dailyQualifiedTarget,
+      dailyHttpRequestCount,
+      dailyVerificationHttpRequestCount: await getDailyDiscoveryVerificationRequestCount(sql, cycleDate),
+      homepageVerification: initialVerification,
+      dailyQualifiedTargetReached,
+      readinessPassed,
+      strictReadiness,
+      readinessGate: strictReadiness ? (readinessPassed ? "passed" : "failed") : "not_requested",
+      preparationRunId: preparationTelemetry?.id || null,
       runtimeDiagnostics,
       attempts
     });
@@ -493,6 +762,29 @@ module.exports = async function handler(req, res) {
         error: message
       });
     }
+  }
+
+  const latestStrictPreparation = await getLatestStrictDiscoveryPreparationRun(sql, cycleDate);
+  const currentReserve = await getFreshQueueDepth(sql);
+  const operationalQueueReady = isOperationalScanQueueReady(currentReserve);
+  if (!latestStrictPreparation || !operationalQueueReady) {
+    return res.status(200).json({
+      success: false,
+      reserveNotReady: true,
+      productionPaused: true,
+      cycleDate,
+      queueDepth: currentReserve,
+      queueReserveTarget: 110,
+      operationalQueueFloor: MIN_OPERATIONAL_SCAN_QUEUE_DEPTH,
+      latestStrictPreparationId: latestStrictPreparation?.id || null,
+      strictReservePassed: Boolean(
+        latestStrictPreparation?.readiness_passed === true &&
+        Number(latestStrictPreparation?.queue_depth_after) >= Number(latestStrictPreparation?.target)
+      ),
+      reason: !latestStrictPreparation
+        ? "No same-day strict discovery preparation record exists. Worker batch was not claimed."
+        : `Fresh qualified queue depth ${currentReserve} is below the operational scan floor of ${MIN_OPERATIONAL_SCAN_QUEUE_DEPTH}. Worker batch was not claimed.`
+    });
   }
 
   const requestedBatchNo = Number(req.query?.batch);
@@ -613,7 +905,8 @@ module.exports = async function handler(req, res) {
             provider: discoveryMetadata.source || null,
             region: discoveryMetadata.region || null,
             city: discoveryMetadata.city || null,
-            businessName: discoveryMetadata.discovery_business_name || null
+            businessName: discoveryMetadata.discovery_business_name || null,
+            locationEvidence: discoveryMetadata.location_evidence || null
           }
         }
       } : scanData;
@@ -651,7 +944,7 @@ module.exports = async function handler(req, res) {
           ? "TLS_CERTIFICATE_ERROR"
           : /\[malformed_hostname\]|\[invalid_url\]|invalid (website|url)|invalid url/.test(lower)
           ? "INVALID_URL"
-          : /\[blocked_hostname\]|\[blocked_private_or_reserved_address\]/.test(lower)
+          : /safety_rejected|\[blocked_hostname\]|\[blocked_private_or_reserved_address\]/.test(lower)
             ? "SAFETY_REJECTED"
             : /\[dns_no_addresses\]/.test(lower)
               ? "DNS_NO_ADDRESSES"
@@ -753,3 +1046,6 @@ module.exports.isAllowedScannedDestination = isAllowedScannedDestination;
 module.exports.filterMyCityInfoDnsCandidates = filterDiscoveryDnsCandidates;
 
 module.exports.normalizeProviderDayKey = normalizeProviderDayKey;
+module.exports.processDiscoveryVerificationBatch = processDiscoveryVerificationBatch;
+
+module.exports.qualifyDiscoveryCandidate = qualifyDiscoveryCandidate;
