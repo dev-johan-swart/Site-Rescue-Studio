@@ -1,16 +1,8 @@
 name: Overture Gauteng source audit
 
 on:
+  # Feed refreshes are manual: no new cron or automatic data-branch write on push.
   workflow_dispatch:
-  schedule:
-    - cron: "0 0 * * 0"
-  push:
-    branches:
-      - fix/discovery-supply-readiness-110-v2
-    paths:
-      - "scripts/audit-overture-gauteng.py"
-      - "scripts/test_audit_overture_gauteng.py"
-      - ".github/workflows/overture-gauteng-audit.yml"
 
 permissions:
   contents: write
