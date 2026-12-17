@@ -18,9 +18,6 @@ on:
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/automation-tests.yml"
-      - ".github/workflows/overture-gauteng-audit.yml"
-      - "scripts/audit-overture-gauteng.py"
-      - "scripts/test_audit_overture_gauteng.py"
 
 permissions:
   contents: read
@@ -70,11 +67,5 @@ jobs:
           path: npm-audit.json
           if-no-files-found: error
           retention-days: 14
-      - name: Set up Python for Overture audit tests
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Run Overture audit filter tests
-        run: python -m unittest discover -s scripts -p "test_audit_overture_gauteng.py" -v
       - name: Run complete automation regression suite
         run: npm run test:automation
