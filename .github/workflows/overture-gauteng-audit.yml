@@ -2,8 +2,6 @@ name: Overture Gauteng source audit
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "0 0 * * 0"
   push:
     branches:
       - fix/discovery-supply-readiness-110-v2
