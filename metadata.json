@@ -1,6 +1,6 @@
 {
   "source": "Overture Maps Places",
-  "generated_at": "2026-12-27T19:06:02.305221+00:00",
+  "generated_at": "2026-12-27T19:09:34.130401+00:00",
   "overturemaps_client_version": "2.2.0",
   "region": "Gauteng, South Africa",
   "bbox": [
@@ -55,7 +55,7 @@
     "one record per unique website host",
     "no phone numbers or email addresses exported"
   ],
-  "source_commit": "4c83ec1837736dffd3f9b20279de209fcbcf3057",
+  "source_commit": "35ca0b0d444cc6249bd15b9ba759558d6e6fb2f8",
   "licenses": [
     "https://cdla.dev/permissive-2-0/",
     "https://creativecommons.org/publicdomain/zero/1.0/"

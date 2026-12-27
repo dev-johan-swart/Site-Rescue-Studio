@@ -6,11 +6,12 @@ GERS feature IDs, and per-record source/license provenance. It does not
 contain phone numbers or email addresses.
 
 Records are included only when their source provenance is explicitly
-licensed under CDLA-Permissive-2.0 or CC0-1.0. Any record with a
-Foursquare source, a structured brand association, a known national
-chain/franchise name or domain, or a store-locator URL is excluded.
-The underlying source datasets and
-licences are retained in each record's locationEvidence.sources.
+licensed under CDLA-Permissive-2.0 or CC0-1.0. Foursquare-sourced
+records, known chain/franchise names or domains, and store-locator
+URLs are excluded. Brand metadata alone does not prove a chain
+association; it is retained for downstream identity review.
+The underlying source datasets and licences are retained in each
+record's locationEvidence.sources.
 
 - Overture Maps attribution: https://overturemaps.org/
 - CDLA-Permissive-2.0: https://cdla.dev/permissive-2-0/
