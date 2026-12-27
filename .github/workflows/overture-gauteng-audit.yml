@@ -97,7 +97,7 @@ jobs:
                   "Foursquare-sourced records excluded",
                   "source licence must be CDLA-Permissive-2.0 or CC0-1.0",
                   "social, directory, parked and platform-hosted domains excluded",
-                  "brand-associated and known national chain/franchise locations excluded",
+                  "known chain/franchise names and domains plus store-locator URLs excluded; brand metadata alone is retained for independent-business review",
                   "store-locator and branch-locator URLs excluded",
                   "one record per unique website host",
                   "no phone numbers or email addresses exported"
