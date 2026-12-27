@@ -1,0 +1,147 @@
+name: Site Rescue Studio Isolated Discovery Staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      preview_url:
+        description: "Exact READY Vercel preview URL for this feature branch (never production)"
+        required: true
+        type: string
+      confirm_isolated:
+        description: "Confirm the preview DATABASE_URL is branch-scoped to the isolated Neon staging branch"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: srs-isolated-discovery-staging
+  cancel-in-progress: false
+
+jobs:
+  staging-discovery:
+    if: ${{ inputs.confirm_isolated == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Validate staging target and credentials
+        env:
+          PREVIEW_URL: ${{ inputs.preview_url }}
+          CRON_SECRET: ${{ secrets.SRS_STAGING_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$CRON_SECRET"
+          if [[ ! "$PREVIEW_URL" =~ ^https://site-rescue-studio-[a-z0-9-]+\.vercel\.app$ ]]; then
+            echo "::error::Provide only the exact Site Rescue Studio preview hostname (no path, query, or production URL)."; exit 1
+          fi
+          echo "STAGING_TARGET_VALIDATED"
+
+      - name: Verify isolated Neon database and deployment commit
+        env:
+          PREVIEW_URL: ${{ inputs.preview_url }}
+          EXPECTED_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          response_file="$RUNNER_TEMP/staging-diagnostics.json"
+          curl --fail-with-body --show-error --silent \
+            --connect-timeout 15 --max-time 30 \
+            --header "Cache-Control: no-cache" \
+            --output "$response_file" \
+            "$PREVIEW_URL/api/automation/run?mode=diagnostics"
+          cat "$response_file"
+          jq -e \
+            --arg expected_commit "$EXPECTED_COMMIT" \
+            '.success == true
+             and .diagnosticsOnly == true
+             and .databaseHost == "ep-damp-pine-zazcgesz-pooler.c-2.eu-west-2.aws.neon.tech"
+             and .configuredDatabaseName == "neondb"
+             and .connectedDatabaseName == "neondb"
+             and .deploymentCommit == $expected_commit' \
+            "$response_file" >/dev/null || {
+              echo "::error::Preview database host, database name, or deployment commit does not match the isolated staging target."
+              exit 1
+            }
+          {
+            echo "### Isolated target verification"
+            echo "- Database host and connected database: verified against the dedicated Neon staging branch."
+            echo "- Deployment commit: matches the workflow-dispatch commit."
+            echo "- No preparation, provider, queue, or scan operation was performed by this diagnostic step."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run bounded homepage verification batches
+        env:
+          PREVIEW_URL: ${{ inputs.preview_url }}
+          CRON_SECRET: ${{ secrets.SRS_STAGING_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          for batch in $(seq 1 10); do
+            response_file="$RUNNER_TEMP/verification-$batch.json"
+            curl --fail-with-body --show-error --silent \
+              --connect-timeout 15 --max-time 110 \
+              --request GET \
+              --header "Authorization: Bearer $CRON_SECRET" \
+              --header "Cache-Control: no-cache" \
+              --output "$response_file" \
+              "$PREVIEW_URL/api/automation/run?mode=verify"
+            jq -e '.success == true and .verificationOnly == true and (.verificationBatch | type == "object")' "$response_file" >/dev/null
+            claimed="$(jq -r '.verificationBatch.claimed // 0' "$response_file")"
+            verified="$(jq -r '.verificationBatch.verified // 0' "$response_file")"
+            queue_depth="$(jq -r '.queueDepth // 0' "$response_file")"
+            qualified="$(jq -r '.dailyQualifiedProspects // 0' "$response_file")"
+            requests="$(jq -r '.dailyVerificationHttpRequestCount // 0' "$response_file")"
+            echo "VERIFICATION_BATCH:$batch CLAIMED:$claimed VERIFIED:$verified RESERVE:$queue_depth QUALIFIED:$qualified REQUESTS:$requests/120"
+            if [ "$queue_depth" -ge 110 ] && [ "$qualified" -ge 60 ]; then
+              echo "Both strict supply targets reached during verification."
+              break
+            fi
+            if [ "$claimed" -eq 0 ] || [ "$requests" -ge 120 ]; then
+              echo "No further eligible verification work or the daily verification request budget is exhausted."
+              break
+            fi
+          done
+          {
+            echo "### Bounded homepage verification"
+            echo "- Maximum per invocation: 12 HTTP requests, including redirects."
+            echo "- Maximum per SAST day: 120 HTTP requests."
+            echo "- Verification ran only against the isolated staging database."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run strict isolated discovery preparation
+        env:
+          PREVIEW_URL: ${{ inputs.preview_url }}
+          CRON_SECRET: ${{ secrets.SRS_STAGING_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          response_file="$RUNNER_TEMP/staging-discovery.json"
+          curl --fail-with-body --show-error --silent \
+            --connect-timeout 15 --max-time 240 \
+            --request GET \
+            --header "Authorization: Bearer $CRON_SECRET" \
+            --header "Cache-Control: no-cache" \
+            --output "$response_file" \
+            "$PREVIEW_URL/api/automation/run?mode=prepare&strict=true"
+          cat "$response_file"
+          jq -e '.success == true and .preparationOnly == true and .strictReadiness == true and .readinessGate == "passed" and .readinessPassed == true and .target == 110 and .queueDepth >= 110 and .dailyQualifiedTarget == 60 and .dailyQualifiedProspects >= 60 and (.attempts | type == "array")' "$response_file" >/dev/null || {
+            echo "::error::Strict staging preparation did not meet both agreed targets: 110 fresh eligible queue sites and 60 daily qualified prospects."
+            exit 1
+          }
+          jq '{
+            success,
+            preparationOnly,
+            readinessGate,
+            queueDepth,
+            target,
+            dailyQualifiedProspects,
+            dailyQualifiedTarget,
+            dailyHttpRequestCount,
+            preparationRunId,
+            attempts
+          }' "$response_file"
+          {
+            echo "### Strict isolated discovery staging result"
+            jq -r '"- Strict readiness: \(.readinessGate)\n- Reserve: \(.queueDepth)/\(.target)\n- Daily qualified prospects: \(.dailyQualifiedProspects)/\(.dailyQualifiedTarget)\n- Actual HTTP requests: \(.dailyHttpRequestCount)\n- Preparation run: \(.preparationRunId)\n- Provider/stage attempts: \(.attempts | length)"' "$response_file"
+            echo "- Target: Vercel preview for the isolated Neon staging branch"
+            echo "- Production endpoint and external cron were not called"
+          } >> "$GITHUB_STEP_SUMMARY"
