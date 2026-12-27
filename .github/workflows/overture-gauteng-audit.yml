@@ -9,6 +9,8 @@ on:
       - "scripts/audit-overture-gauteng.py"
       - "scripts/test_audit_overture_gauteng.py"
       - ".github/workflows/overture-gauteng-audit.yml"
+      - "lib/overtureProvider.js"
+      - "lib/overtureProvider.test.js"
 
 permissions:
   contents: write
