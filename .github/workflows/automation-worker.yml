@@ -32,6 +32,41 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Prepare the same-day reserve before the first worker batch
+        if: ${{ inputs.batch == '1' }}
+        env:
+          CRON_SECRET: ${{ secrets.SRS_CRON_SECRET }}
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CRON_SECRET"
+          response_file="$RUNNER_TEMP/strict-discovery-preparation.json"
+          curl --fail-with-body --show-error --silent \
+            --connect-timeout 15 --max-time 240 \
+            --request GET \
+            --header "Authorization: Bearer $CRON_SECRET" \
+            --header "Cache-Control: no-cache" \
+            --output "$response_file" \
+            "https://site-rescue-studio.vercel.app/api/automation/run?mode=prepare&strict=true"
+          cat "$response_file"
+          echo
+          jq -e '.success == true and .preparationOnly == true and (.strictReadiness | type == "boolean") and (.preparationRunId != null) and (.queueDepth | type == "number")' "$response_file" >/dev/null
+          queue_depth="$(jq -r '.queueDepth' "$response_file")"
+          target="$(jq -r '.target // 110' "$response_file")"
+          preparation_run_id="$(jq -r '.preparationRunId' "$response_file")"
+          echo "STRICT_PREPARATION:$preparation_run_id QUEUE:$queue_depth/$target"
+          {
+            echo "### Same-day strict preparation before worker batch 1"
+            echo "- Durable preparation record: $preparation_run_id"
+            echo "- Fresh qualified queue: $queue_depth/$target"
+            echo "- The 30-site operational fallback remains available when strict targets are not fully met."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$target" -ne 110 ] || [ "$queue_depth" -lt 30 ]; then
+            echo "::error::Strict preparation did not leave the minimum 30 eligible sites required by the worker safety gate. Batch 1 will not be invoked."
+            exit 1
+          fi
+
       - name: Invoke one production batch
         env:
           CRON_SECRET: ${{ secrets.SRS_CRON_SECRET }}
@@ -93,6 +128,23 @@ jobs:
 
           if [ "$curl_status" -ne 0 ] || [ "$http_status" != "200" ]; then
             echo "::error::Production batch $batch failed at the HTTP/transport layer (curl=$curl_status, HTTP=$http_status). No automatic retry is made, to avoid re-invoking a potentially completed production batch."
+            exit 1
+          fi
+
+          if jq -e '.reserveNotReady == true' "$response_file" >/dev/null; then
+            queue_depth="$(jq -r '.queueDepth // 0' "$response_file")"
+            queue_floor="$(jq -r '.operationalQueueFloor // 30' "$response_file")"
+            preparation_id="$(jq -r '.latestStrictPreparationId // "missing"' "$response_file")"
+            reason="$(jq -r '.reason // "Worker reserve readiness gate rejected the batch."' "$response_file")"
+            echo "::error::Worker readiness blocked batch $batch: $reason Queue=$queue_depth, required floor=$queue_floor, strict preparation=$preparation_id."
+            {
+              echo "### Worker readiness blocked batch $batch"
+              echo "- Classification: reserve_not_ready"
+              echo "- Reason: $reason"
+              echo "- Qualified queue: $queue_depth (minimum $queue_floor)"
+              echo "- Same-day strict preparation ID: $preparation_id"
+              echo "- No batch was claimed and no scan was started."
+            } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
 
