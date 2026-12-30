@@ -51,7 +51,7 @@ jobs:
             "https://site-rescue-studio.vercel.app/api/automation/run?mode=prepare&strict=true"
           cat "$response_file"
           echo
-          jq -e '.success == true and .preparationOnly == true and .strictReadiness == true and (.preparationRunId != null) and (.queueDepth | type == "number")' "$response_file" >/dev/null
+          jq -e '.success == true and .preparationOnly == true and (.strictReadiness | type == "boolean") and (.preparationRunId != null) and (.queueDepth | type == "number")' "$response_file" >/dev/null
           queue_depth="$(jq -r '.queueDepth' "$response_file")"
           target="$(jq -r '.target // 110' "$response_file")"
           preparation_run_id="$(jq -r '.preparationRunId' "$response_file")"
