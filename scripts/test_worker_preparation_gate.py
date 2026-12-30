@@ -10,10 +10,11 @@ WORKER = (ROOT / ".github/workflows/automation-worker.yml").read_text(encoding="
 
 class WorkerPreparationGateTests(unittest.TestCase):
     def test_first_batch_runs_strict_preparation_before_worker(self):
-        self.assertIn("if: \${{ inputs.batch == '1' }}", WORKER)
+        self.assertIn("if: ${{ inputs.batch == '1' }}", WORKER)
         self.assertIn("mode=prepare&strict=true", WORKER)
         self.assertIn("preparationOnly == true", WORKER)
         self.assertIn("preparationRunId != null", WORKER)
+        self.assertIn('if [ "$target" -ne 110 ] || [ "$queue_depth" -lt 30 ]; then', WORKER)
 
     def test_partial_strict_readiness_is_valid_when_boolean(self):
         # Strict target attainment is not required for the 30-site fallback.
