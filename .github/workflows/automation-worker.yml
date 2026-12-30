@@ -131,6 +131,23 @@ jobs:
             exit 1
           fi
 
+          if jq -e '.reserveNotReady == true' "$response_file" >/dev/null; then
+            queue_depth="$(jq -r '.queueDepth // 0' "$response_file")"
+            queue_floor="$(jq -r '.operationalQueueFloor // 30' "$response_file")"
+            preparation_id="$(jq -r '.latestStrictPreparationId // "missing"' "$response_file")"
+            reason="$(jq -r '.reason // "Worker reserve readiness gate rejected the batch."' "$response_file")"
+            echo "::error::Worker readiness blocked batch $batch: $reason Queue=$queue_depth, required floor=$queue_floor, strict preparation=$preparation_id."
+            {
+              echo "### Worker readiness blocked batch $batch"
+              echo "- Classification: reserve_not_ready"
+              echo "- Reason: $reason"
+              echo "- Qualified queue: $queue_depth (minimum $queue_floor)"
+              echo "- Same-day strict preparation ID: $preparation_id"
+              echo "- No batch was claimed and no scan was started."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
           if ! jq -e '
             (.success == true) and
             (.fatalStage == null) and
